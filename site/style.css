@@ -350,3 +350,4 @@ button,.kb span,summary{touch-action:manipulation}
 @media(max-height:480px){.ttip{font-size:14px}.thumbs{gap:4px;padding:4px 16px}.ttext{font-size:22px}#tin{min-height:40px}.thint{font-size:15px}}
 @media(max-height:480px) and (any-pointer:coarse){body:not(.tap) .kb{display:none}}
 @media(max-width:480px){#bar h1 small{display:none}#bar{padding-inline:12px;column-gap:6px}#auth{gap:6px}}button{-webkit-tap-highlight-color:transparent}
+.ios :is([data-g=start],[data-g=easy],.tip1,.trk),.ios .set>div:has([data-set=len],[data-set=help],[data-set=easy],[data-set=all]),.ios .opts2>span:has([data-set=letters]),body:not(.ios) .iosonly{display:none}

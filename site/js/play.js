@@ -20,7 +20,7 @@ const keyName = c => c === ' ' ? 'space bar' : ({ ';': '; (semicolon)', ',': ', 
 function coach(c, wrong) {
   const el = $('.coach'); if (!el || !c) return; const f = FINGER[baseKey(c)];
   el.style.setProperty('--fc', `var(--${f})`);
-  el.innerHTML = `${wrong ? 'Missed. Hit ' : 'Next: '}<em></em> with your ${FN[f]}${needShift(c) ? `, holding Shift with your ${f[0] === 'L' ? FN.RP : FN.LP}` : ''}`;
+  el.innerHTML = isIOS ? `${wrong ? 'Missed. Tap ' : 'Next: '}<em></em>` : `${wrong ? 'Missed. Hit ' : 'Next: '}<em></em> with your ${FN[f]}${needShift(c) ? `, holding Shift with your ${f[0] === 'L' ? FN.RP : FN.LP}` : ''}`;
   $('em', el).textContent = keyName(c);
 }
 
@@ -149,7 +149,7 @@ function result({ glow, pic, title, stars, note, figs, go, alt }) {
   setTimeout(() => !modal.hidden && $(go ? '#go' : '#home')?.focus(), 900); // late, so leftover typing doesn't press it
 }
 const tricky = () => Object.entries(S.keys).filter(([k, v]) => k !== ' ' && v[0] + v[1] >= 8 && v[1] / (v[0] + v[1]) > .04).sort((a, b) => b[1][1] / (b[1][0] + b[1][1]) - a[1][1] / (a[1][0] + a[1][1])).slice(0, 3).map(x => x[0]);
-const known = () => S.set.letters === 'all' ? 17 : Math.min(17, topStage());
+const known = () => isIOS || S.set.letters === 'all' ? 17 : Math.min(17, topStage());
 const arcadeBag = () => { const w = arcadeWords(known()); let b = []; return () => { if (!b.length) b = shuffle(w); return b.pop(); }; };
 
 // ---- Speed Run: one minute ----

@@ -43,7 +43,7 @@ Never put the key in this repository. To try accounts on your own computer (code
 - `site/js/store.js`: names, players and saved progress
 - `site/js/home.js`: the front page and the About page
 - `site/js/touch.js`: keys to tap on touch screens. Tapped scores are kept apart from ranks
-- `site/js/thumbs.js`: iPhone and iPad keyboard lessons, shown only there
+- `site/js/thumbs.js`: iPhone and iPad keyboard lessons. They are the only course on those devices; the campaign shows on everything else
 - `site/js/account.js`: sign up, log in and syncing
 - `site/js/play.js`, `games.js`, `arcade.js`, `tutorial.js`: the games
 - `site/js/app.js`: map, profile, locker and the other pages

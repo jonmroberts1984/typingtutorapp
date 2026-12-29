@@ -22,7 +22,7 @@ function whereIs(c) {
 }
 const thumbsDone = () => THUMBS.filter(l => S.ios[l.id]).length;
 function thumbsPage() {
-  return `<div class="wrap"><h2>${device} keyboard</h2><p class="lead">Nine short lessons for the keyboard on your ${device} screen: ${isPad ? 'both hands' : 'two thumbs'}, capitals, numbers, symbols and fixing mistakes. They don’t change your ranks or the campaign.</p>
+  return `<div class="wrap"><h2>${device} keyboard</h2><p class="lead">Nine short lessons for the keyboard on your ${device} screen: ${isPad ? 'both hands' : 'two thumbs'}, capitals, numbers, symbols and fixing mistakes. </p>
     <ol class="lessons">${THUMBS.map((l, i) => `<li><button data-thumb="${i}"><i>${i + 1}</i><span><b>${l.name}</b><small>${S.ios[l.id] ? '' : 'Not played yet'}</small></span>${S.ios[l.id] ? starRow(S.ios[l.id]) : ''}</button></li>`).join('')}</ol></div>`;
 }
 const straight = s => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\u00a0/g, ' ');
@@ -47,5 +47,7 @@ function thumbLesson(i) {
   box.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
   next(); box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length);
 }
-if (isIOS) $('#nav [data-v=arcade]').insertAdjacentHTML('afterend', `<button data-v="thumbs">${device} keyboard</button>`);
-const thumbsCard = () => !isIOS ? '' : `<section><h3>Using an ${device}?</h3><button class="camp thumbc" data-v="thumbs"><span><b>${device} keyboard lessons</b><small>Learn to type on the screen with ${isPad ? 'both hands' : 'two thumbs'}. ${thumbsDone() ? `${thumbsDone()} of ${THUMBS.length} done.` : 'Nine short lessons.'}</small></span></button></section>`;
+// On these devices the lessons are the only course: the campaign, which teaches a real keyboard, is for computers
+if (isIOS) { setTap(true); document.body.classList.add('ios'); $('#nav [data-v=map]').outerHTML = `<button data-v="thumbs">Lessons</button>`; }
+const nextThumb = () => { const i = THUMBS.findIndex(l => !S.ios[l.id]); return i < 0 ? show('thumbs', true) : thumbLesson(i); };
+const thumbsCard = () => !isIOS ? '' : `<section><h3>Lessons</h3><button class="camp thumbc" data-v="thumbs"><span><b>${device} keyboard lessons</b><small>Learn to type on the screen with ${isPad ? 'both hands' : 'two thumbs'}. ${thumbsDone() ? `${thumbsDone()} of ${THUMBS.length} done.` : 'Nine short lessons.'}</small></span></button></section>`;
