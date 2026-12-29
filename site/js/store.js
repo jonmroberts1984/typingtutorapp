@@ -1,10 +1,22 @@
-// Progress. It stays in this browser: nothing is sent anywhere, and there are no accounts.
+// Progress. It stays in this browser, unless a parent logs in: then js/account.js also keeps a copy in the parent's account.
 const LS = 'keyblitz-1', PK = 'keyblitz-1:players', CK = 'keyblitz-1:current';
-const blank = () => ({ set: { name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', rival: 0, ready: false },
+const blank = () => ({ set: { t: 0, name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', rival: 0, ready: false },
   st: {}, keys: {}, days: {}, hi: {}, aw: {}, log: [], xp: 0, combo: 0, wins: 0, hardWin: 0, wave: 0, bestStreak: 0, matches: 0, goals: 0, supers: 0, slimes: 0, tut: 0 });
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function tidy(x) { const b = blank(); if (!isObj(x)) return b; for (const k in b) if (typeof x[k] === typeof b[k] && Array.isArray(x[k]) === Array.isArray(b[k])) b[k] = k === 'set' ? { ...b.set, ...x.set } : x[k]; if (!HEROES[b.set.hero]) b.set.hero = 'striker'; if (!isName(b.set.name)) b.set.name = ''; return structuredClone(b); }
 const topFive = l => { const s = {}; return l.filter(x => !s[x.t] && (s[x.t] = 1)).sort((a, b) => b.s - a.s || a.t - b.t).slice(0, 5); };
+// Merging two copies never loses anything: the better or larger value wins, and the newest settings
+function merge(a, b) {
+  a = tidy(a); b = tidy(b); const o = tidy(a); o.set = a.set.t >= b.set.t ? a.set : b.set;
+  for (const k in b.st) { const x = o.st[k], y = b.st[k]; o.st[k] = x ? { stars: Math.max(x.stars, y.stars), acc: Math.max(x.acc, y.acc), wpm: Math.max(x.wpm, y.wpm) } : y; }
+  for (const k in b.keys) { const x = o.keys[k] || [0, 0], y = b.keys[k]; o.keys[k] = x[0] + x[1] >= y[0] + y[1] ? x : y; }
+  for (const k in b.days) o.days[k] = Math.max(o.days[k] || 0, b.days[k]);
+  for (const k in b.aw) o.aw[k] = Math.min(o.aw[k] || Infinity, b.aw[k]);
+  for (const k in b.hi) o.hi[k] = topFive([...(o.hi[k] || []), ...b.hi[k]]);
+  const seen = {}; o.log = [...a.log, ...b.log].filter(x => !seen[x.t] && (seen[x.t] = 1)).sort((x, y) => x.t - y.t).slice(-60);
+  for (const k of ['xp', 'combo', 'wins', 'hardWin', 'wave', 'bestStreak', 'matches', 'goals', 'supers', 'slimes', 'tut']) o[k] = Math.max(a[k], b[k]);
+  return o;
+}
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 
 // ---- names are picked from these lists and never typed, so nobody gives their real name
@@ -15,17 +27,20 @@ const isName = n => { const [a, b, c, d] = String(n).split(' '); return FIRST.in
 
 // ---- players who share this computer, each with their own save
 const lsOf = id => LS + ':' + id;
+const newId = () => 'p' + Array.from({ length: 12 }, () => rnd(36).toString(36)).join('');
 let players = (Array.isArray(read(PK)) ? read(PK) : []).filter(id => /^p[a-z0-9]{1,20}$/.test(id)).slice(0, 8), cur = read(CK);
-if (!players.length) players = ['p1']; if (!players.includes(cur)) cur = players[0];
+if (!players.length) players = [newId()]; if (!players.includes(cur)) cur = players[0];
+// the first version called everyone's first player p1. Ids must differ between computers, or two children would be mixed up in one account
+if (players.includes('p1')) { const id = newId(), old = read(lsOf('p1')); if (old) write(lsOf(id), old); try { localStorage.removeItem(lsOf('p1')); } catch { } players = players.map(p => p === 'p1' ? id : p); if (cur === 'p1') cur = id; write(PK, players); write(CK, cur); }
 let lastLevel = 0, S = tidy(read(lsOf(cur)));
 const peek = id => id === cur ? S : tidy(read(lsOf(id)));
-function save() { write(PK, players); write(CK, cur); write(lsOf(cur), S); }
-function setOpt(k, v) { S.set[k] = v; save(); }
+function save() { write(PK, players); write(CK, cur); write(lsOf(cur), S); syncSoon(); }
+function setOpt(k, v) { S.set[k] = v; S.set.t = Math.max(Date.now(), S.set.t + 1); save(); }
 function switchPlayer(id) { if (id === cur || !players.includes(id)) return; save(); cur = id; S = tidy(read(lsOf(cur))); lastLevel = level(); write(CK, cur); }
-function addPlayer() { const id = 'p' + Date.now().toString(36); players.push(id); write(PK, players); return id; }
-function removePlayer(id) { if (id === cur) return; players = players.filter(p => p !== id); write(PK, players); try { localStorage.removeItem(lsOf(id)); } catch { } }
+function addPlayer() { const id = newId(); players.push(id); write(PK, players); return id; }
+function removePlayer(id, everywhere = true) { if (id === cur) return; if (everywhere) forget(id); players = players.filter(p => p !== id); write(PK, players); try { localStorage.removeItem(lsOf(id)); } catch { } }
 // everything this game ever stored here, for every player
-function eraseAll() { try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch { } players = ['p1']; cur = 'p1'; S = blank(); lastLevel = level(); }
+function eraseAll() { try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch { } players = [newId()]; cur = players[0]; S = blank(); lastLevel = level(); }
 
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const today = () => S.days[dayKey()] || 0;

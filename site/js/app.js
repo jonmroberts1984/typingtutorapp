@@ -64,11 +64,11 @@ const V = {
     <div class="figs"><div><b>${Math.floor(today() / 60)}</b>minutes today</div><div><b>${total}</b>minutes in all</div><div><b>${streak()}</b>days in a row</div><div><b>${avg}</b>correct lately</div><div><b>${doneN(S)}/25</b>stages cleared</div></div>
     <section class="sub panel"><h3>Words a minute, last ${l.length || 20} rounds</h3>${l.length ? `<div class="chart">${l.map(x => `<span title="${x.acc}% correct">${x.wpm}<i style="height:${x.wpm / max * 80}%"></i></span>`).join('')}</div>` : '<p>Nothing to show until the first stage is played.</p>'}</section>
     <section class="sub panel"><h3>Keys missed most</h3>${bad.length ? bad.map(([k, r]) => `<div class="meter" style="max-width:none;margin-bottom:8px"><span>${esc(keyName(k))}: missed ${Math.round(r * 100)}% of the time</span><i><b style="width:${Math.max(2, r * 100)}%;background:var(--hot)"></b></i></div>`).join('') : '<p>No missed keys yet.</p>'}</section>
-    <section class="sub panel"><h3>Settings</h3><div class="set">
+    ${acctPanel()}<section class="sub panel"><h3>Settings</h3><div class="set">
     <div><span>Daily goal</span>${seg('goal', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']])}</div><div><span>Stage length</span>${seg('len', [[0, 'Short'], [1, 'Normal'], [2, 'Long']])}</div>
     <div><span>On-screen keyboard<small>Blank keys are a good next step once letters feel familiar.</small></span>${seg('help', [['full', 'Letters'], ['blank', 'Blank keys'], ['none', 'Hidden']])}</div><div><span>Sound</span>${seg('sound', [[true, 'On'], [false, 'Off']])}</div>
     <div><span>Stages</span>${seg('all', [[false, 'Unlock in order'], [true, 'All open']])}</div>
-    <div><span>Where progress is saved<small>Only in this browser, on this computer. <a href="privacy.html">Privacy</a></small></span></div><div><span>Delete everything<small>Removes every player on this computer, with their scores and awards. It can’t be undone.</small></span><button class="btn alt" id="wipe">Delete everything</button></div></div></section></div>`;
+    <div><span>Where progress is saved<small>${acct.email ? `On this computer, and in the parent account above.` : `Only in this browser, on this computer.`} <a href="privacy.html">Privacy</a></small></span></div><div><span>Delete everything<small>${acct.email ? `Logs out and removes every player from this computer. The copies in the parent account stay there until you delete the account.` : `Removes every player on this computer, with their scores and awards. It can’t be undone.`}</small></span><button class="btn alt" id="wipe">Delete everything</button></div></div></section></div>`;
   }
 };
 const PAGEBG = { map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
@@ -76,7 +76,7 @@ const paintWho = () => { $('#who').innerHTML = `<span>${esc(S.set.name || 'Playe
 function swap(id) { if (id === cur) return; $('#toasts').textContent = ''; switchPlayer(id); show('map', true); if (!S.set.ready) welcome(); }
 $('#who').onclick = () => { show('profile', true); $('.players').scrollIntoView({ block: 'center' }); };
 function show(v, top) {
-  paintWho(); view = v; main.className = 'page'; main.innerHTML = V[v]() + '<footer class="foot"><a href="privacy.html">Privacy: no accounts, no tracking</a></footer>'; applyWorld(); document.body.style.background = world() === 'lands' ? PAGEBG[v] : WORLDS[world()][1];
+  paintWho(); view = v; main.className = 'page'; main.innerHTML = V[v]() + '<footer class="foot"><a href="privacy.html">Privacy: no ads, no tracking</a></footer>'; applyWorld(); document.body.style.background = world() === 'lands' ? PAGEBG[v] : WORLDS[world()][1];
   document.querySelectorAll('#nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (top) scrollTo(0, 0);
   if (v === 'map' && !top) $('.node.now')?.scrollIntoView({ block: 'center' });
@@ -88,12 +88,13 @@ main.onclick = e => {
   if (d.tut) return tutorial();
   if (d.player) return swap(d.player);
   if (d.gone) { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to remove'; return; } removePlayer(d.gone); return show('profile'); }
+  if (d.acct) return acctAct(d.acct, b);
   if (d.add) return swap(addPlayer());
   if (d.reroll) { setOpt('name', newName()); $('#nmnow').textContent = $('#pname').textContent = S.set.name; return paintWho(); }
   if (d.stage) return startStage(STAGES[+d.stage]);
   if (d.go) { const g = GAMES.find(g => g[0] === d.go); return g ? g[3]() : startStage({ ...STAGES[topStage()], boss: null, hero: null }, trickyLines(tricky(), topStage(), 5)); }
   if (d.set) { const v = d.val; setOpt(d.set, v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v); const y = scrollY; show(view); scrollTo(0, y); main.querySelector(`[data-set="${d.set}"][data-val="${v}"]`)?.focus({ preventScroll: true }); return; }
-  if (b.id === 'wipe') { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to delete'; return; } eraseAll(); show('map', true); welcome(); }
+  if (b.id === 'wipe') { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to delete'; return; } if (acct.email) return acctAct('out', b); eraseAll(); show('map', true); welcome(); }
 };
 function welcome() {
   let who = 'striker', start = 0, name = S.set.name || newName();
@@ -101,10 +102,11 @@ function welcome() {
   <div class="pick"><span>You are</span><b id="wn" aria-live="polite">${name}</b><button class="btn alt" id="again">Another name</button></div>
   <div class="cards" data-g="hero">${[...STARTERS, LEGENDS[0]].map((p, i) => `<button data-v="${p}" aria-pressed="${!i}">${hero(p)}${HEROES[p].n}</button>`).join('')}</div>
   <div class="opts" data-g="start"><button data-v="0" aria-pressed="true">I hunt for each key</button><button data-v="5" aria-pressed="false">I know the home row (ASDF JKL;)</button><button data-v="18" aria-pressed="false">I can type without looking</button></div>
-  <button class="btn" id="begin">Start</button></div>`;
+  <button class="btn" id="begin">Start</button><p id="wlog"${acct.on && !acct.email ? `` : ` hidden`}>Played on another computer? <button id="wl">Parent log in</button></p></div>`;
   modal.hidden = false;
   modal.querySelectorAll('[data-g]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); g.dataset.g === 'hero' ? who = b.dataset.v : start = +b.dataset.v; });
+  $('#wl').onclick = () => acctBox('login');
   $('#again').onclick = () => { $('#wn').textContent = name = newName(); };
-  $('#begin').onclick = () => { S.set = { ...S.set, name, hero: who, start, ready: true }; save(); modal.hidden = true; show('map', true); if (!start && !S.tut) tutorial(); };
+  $('#begin').onclick = () => { S.set = { ...S.set, name, hero: who, start, ready: true, t: Date.now() }; save(); modal.hidden = true; show('map', true); if (!start && !S.tut) tutorial(); };
 }
-lastLevel = level(); show('map', true); if (!S.set.ready) welcome();
+lastLevel = level(); show('map', true); if (!S.set.ready) welcome(); startAcct();
