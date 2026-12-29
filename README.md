@@ -36,6 +36,14 @@ Never put the key in this repository. To try accounts on your own computer (code
 
 `npm test` checks the account server. Never edit a migration that has already been deployed: add a new one.
 
+## Admin
+
+One account can use admin commands (god mode, any level, every character and so on). Sign up on the site first, then set `ADMIN_USERNAME` to that account's username in Netlify and deploy again. The server tells the page who the admin is, and nobody else can sign up with that name. The game commands change only what the admin sees on their own screen, and runs with god mode or a changed speed don't count.
+
+`/accounts` lists usernames and dates, makes a new recovery code for a player who lost theirs, or deletes an account. Each change asks for the admin's own password. It never shows progress or passwords. Use a long password for the admin account that isn't used anywhere else.
+
+This code is public, so never add a command that touches other accounts without checking for the admin in `netlify/functions/`.
+
 ## Files
 
 - `site/js/data.js`: stages, words, awards and ranks
@@ -45,6 +53,8 @@ Never put the key in this repository. To try accounts on your own computer (code
 - `site/js/touch.js`: keys to tap on touch screens. Tapped scores are kept apart from ranks
 - `site/js/thumbs.js`: iPhone and iPad keyboard lessons. They are the only course on those devices; the campaign shows on everything else
 - `site/js/account.js`: sign up, log in and syncing
+- `site/js/admin.js`: the admin commands
+- `site/js/manage.js`: the admin's list of accounts
 - `site/js/play.js`, `games.js`, `arcade.js`, `tutorial.js`: the games
 - `site/js/app.js`: map, profile, locker and the other pages
 

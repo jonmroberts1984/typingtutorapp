@@ -4,12 +4,15 @@ import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { NetlifyDB } from '@netlify/database-dev'
 import pg from 'pg'
-import { makeApi } from '../netlify/functions/lib/accounts.mts'
+import { makeApi, hashPass } from '../netlify/functions/lib/accounts.mts'
 
 const db = new NetlifyDB(), url = await db.start(); await db.applyMigrations('./netlify/database/migrations')
 const pool = new pg.Pool({ connectionString: url, max: 1 }), port = +process.env.PORT || 8888
 const send = process.env.NO_EMAIL ? null : async (to, subject) => { console.log(to, subject) }
-const api = makeApi({ query: async (t, v = []) => (await pool.query(t, v)).rows, send })
+const query = async (t, v = []) => (await pool.query(t, v)).rows
+// ADMIN_USERNAME's account is made here, because nobody can sign up with that name once it's set. Give its password in ADMIN_PASSWORD
+if (process.env.ADMIN_PASSWORD) await query("INSERT INTO accounts (name, pass) VALUES ($1, $2)", [process.env.ADMIN_USERNAME, await hashPass(process.env.ADMIN_PASSWORD)])
+const api = makeApi({ query, send, admin: process.env.ADMIN_USERNAME })
 const headers = Object.fromEntries((await readFile('site/_headers', 'utf8')).split('\n').slice(1).filter(Boolean).map(l => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]))
 const TYPES = { css: 'text/css', js: 'text/javascript', html: 'text/html', woff2: 'font/woff2', png: 'image/png' }
 http.createServer(async (q, r) => {

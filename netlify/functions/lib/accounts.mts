@@ -7,6 +7,7 @@ export type Deps = {
   query: (text: string, values?: unknown[]) => Promise<Row[]>
   send: ((to: string, subject: string, text: string) => Promise<void>) | null // null until email is set up. Only accounts with an email use codes; the others have a recovery code
   secure?: boolean
+  admin?: string // the username of the one admin account
 }
 
 const DAY = 86400
@@ -17,6 +18,7 @@ const SIGNUPS_A_DAY = 2000
 const EMAILS_A_DAY = 90 // the free email plan allows 100
 const MAX_PLAYERS = 24
 const MAX_SAVE = 60_000
+const PAGE = 50
 
 class Stop extends Error {
   status: number
@@ -57,7 +59,9 @@ const passOf = (x: unknown, who: string) => {
   return p
 }
 
-export function makeApi({ query, send, secure = true }: Deps) {
+export function makeApi({ query, send, secure = true, admin }: Deps) {
+  const boss = admin ? canon(admin) : null // null when unset or not a real username, so then nobody is admin
+  const person = (a: Row) => ({ email: a.email ?? null, name: a.name ?? null, ...(boss && a.name === boss ? { admin: true } : {}) })
   const COOKIE = secure ? '__Host-kb' : 'kb'
   const cookie = (value: string, age: number) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
 
@@ -112,12 +116,27 @@ export function makeApi({ query, send, secure = true }: Deps) {
     return a
   }
 
+  // the admin, or the same answer as a page that isn't there
+  async function needAdmin(req: Request) {
+    const a = await who(req)
+    if (!a || !boss || a.name !== boss) throw new Stop(404, 'Not found.')
+    return a
+  }
+  // before changing someone's account: the admin's own password again, and an account that isn't the admin's
+  async function target(req: Request, b: Row) {
+    const a = await needAdmin(req)
+    await limit('admin:' + a.id, 60, 3600)
+    if (!(await checkPass(String(b.password ?? '').slice(0, 200), a.pass))) throw new Stop(400, 'That password isn’t right.')
+    if (!/^[0-9a-f-]{36}$/.test(String(b.id)) || b.id === a.id) throw new Stop(400, 'Pick another account.')
+    return String(b.id)
+  }
+
   const players = async (id: string) => (await query('SELECT id, data, v FROM players WHERE account_id = $1', [id])).map(p => ({ id: p.id, v: p.v, data: p.data ? JSON.parse(p.data) : null }))
 
   const routes: Record<string, (req: Request, body: Row, ip: string) => Promise<[unknown, string?]>> = {
     async 'GET me'(req) {
       const a = await who(req)
-      return [{ on: true, codes: !!send, email: a?.email ?? null, name: a?.name ?? null }]
+      return [{ on: true, codes: !!send, ...person(a ?? {}) }]
     },
     // for checking a new deploy: says whether the database answers
     async 'GET ready'(_, __, ip) {
@@ -138,6 +157,8 @@ export function makeApi({ query, send, secure = true }: Deps) {
       if (b.name !== undefined) {
         const name = canon(b.name)
         if (!name) throw new Stop(400, 'Pick one of the usernames.')
+        // if the admin account is ever deleted, nobody else can take its name
+        if (name === boss) throw new Stop(409, 'Someone has that username already. Pick another one.')
         const pass = passOf(b.password, name), recovery = newRecovery()
         await limit('signup-all', SIGNUPS_A_DAY, DAY, 'Sign-up is busy today. Please try again tomorrow. You can still play without an account.')
         const [a] = await query('INSERT INTO accounts (name, pass, recovery) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING RETURNING id', [name, await hashPass(pass), recoveryHash(recovery)])
@@ -159,7 +180,7 @@ export function makeApi({ query, send, secure = true }: Deps) {
       if (!(await checkPass(String(b.password ?? '').slice(0, 200), a?.pass ?? NOBODY)) || !a) throw new Stop(401, 'That username and password don’t match.')
       if (send && a.email) return [await start('login', a.email, null, true)]
       await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
-      return [{ email: a.email, name: a.name }, await open(a.id)]
+      return [person(a), await open(a.id)]
     },
     // forgot the password, without email: the recovery code sets a new one, and is swapped for a new code
     async 'POST recover'(_, b, ip) {
@@ -171,7 +192,7 @@ export function makeApi({ query, send, secure = true }: Deps) {
       const [a] = await query(`UPDATE accounts SET pass = $3, recovery = $4, seen_at = now() WHERE ${col} = $1 AND recovery = $2 RETURNING id, email, name`, [val, recoveryHash(b.recovery), pass, recoveryHash(recovery)])
       if (!a) throw new Stop(400, 'That username and recovery code don’t match.')
       await query('DELETE FROM sessions WHERE account_id = $1', [a.id])
-      return [{ email: a.email, name: a.name, recovery }, await open(a.id)]
+      return [{ ...person(a), recovery }, await open(a.id)]
     },
     async 'POST newcode'(req, b) {
       const a = await need(req), recovery = newRecovery()
@@ -228,6 +249,30 @@ export function makeApi({ query, send, secure = true }: Deps) {
       const a = await need(req)
       await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
       return [{ players: await players(a.id) }]
+    },
+    // usernames and dates only: never progress, passwords or codes
+    async 'POST admin/accounts'(req, b) {
+      const a = await needAdmin(req), page = Math.max(0, Math.min(1e6, Math.floor(+b.page || 0)))
+      const like = '%' + String(b.find ?? '').slice(0, 40).toLowerCase().replace(/[^a-z0-9]/g, '') + '%'
+      const where = `($1 = '%%' OR lower(replace(name, ' ', '')) LIKE $1)`
+      const [{ n }] = await query(`SELECT count(*)::int n FROM accounts WHERE ${where}`, [like])
+      const rows = await query(`SELECT id, name, created_at, seen_at FROM accounts WHERE ${where} ORDER BY created_at DESC, id LIMIT ${PAGE} OFFSET $2`, [like, page * PAGE])
+      return [{ total: n, size: PAGE, accounts: rows.map(r => ({ id: r.id, name: r.name, made: r.created_at, lastUsed: r.seen_at, ...(r.id === a.id ? { you: true } : {}) })) }]
+    },
+    // a new recovery code for a player who lost theirs. The player sets the new password, so the admin never knows it
+    async 'POST admin/reset'(req, b) {
+      const id = await target(req, b), recovery = newRecovery()
+      const [a] = await query('UPDATE accounts SET recovery = $2 WHERE id = $1 RETURNING id', [id, recoveryHash(recovery)])
+      if (!a) throw new Stop(404, 'That account is gone.')
+      console.log('admin made a recovery code for', id)
+      return [{ recovery }]
+    },
+    async 'POST admin/delete'(req, b) {
+      const id = await target(req, b), [a] = await query('DELETE FROM accounts WHERE id = $1 RETURNING email', [id]) // sessions and players go with it
+      if (!a) throw new Stop(404, 'That account is gone.')
+      if (a.email) await query('DELETE FROM codes WHERE email = $1', [a.email])
+      console.log('admin deleted', id)
+      return [{ ok: true }]
     },
     // everything kept about this account, for the parent to look at. Passwords and codes are only kept scrambled, so they're left out
     async 'GET data'(req) {

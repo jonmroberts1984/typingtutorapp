@@ -184,3 +184,45 @@ test('the server and the game use the same names', () => {
   assert.ok(s.includes(`'${FIRST.join(' ')}'`) && s.includes(`'${LAST.join(' ')}'`)); assert.equal(canon('TURBO falcon-27'), 'Turbo Falcon 27'); for (const a of FIRST) for (const b of LAST) assert.equal(canon(`${a}${b}99`.toLowerCase()), `${a} ${b} 99`)
   assert.ok(isName('Turbo Falcon 27') && !isName('Jane Smith 12'))
 })
+
+test('only the account named in ADMIN_USERNAME is admin', async () => {
+  const main = api, name = 'Turbo Falcon 4321', other = 'Turbo Falcon 4322', N = { password: PASS }
+  try {
+    const s = await call('POST', 'signup', { name, ...N }), o = await call('POST', 'signup', { name: other, ...N, admin: true })
+    assert.equal(s.admin, undefined, 'nobody is admin until it is set')
+    api = makeApi({ query, send: null, admin: 'turbofalcon4321' })
+    assert.equal((await call('GET', 'me', null, { cookie: s.cookie })).admin, true)
+    assert.equal((await call('POST', 'login', { user: name, ...N })).admin, true)
+    for (const r of [await call('GET', 'me', null, { cookie: o.cookie }), await call('GET', 'me'), await call('POST', 'login', { user: other, ...N, admin: true })]) assert.equal(r.admin, undefined)
+    assert.equal((await call('POST', 'delete', N, { cookie: s.cookie })).status, 200)
+    assert.equal((await call('POST', 'signup', { name, ...N })).status, 409, 'the name stays taken')
+    api = makeApi({ query, send: null, admin: 'not a username' })
+    assert.equal((await call('GET', 'me')).admin, undefined); assert.equal((await call('GET', 'me', null, { cookie: o.cookie })).admin, undefined)
+  } finally { api = main }
+})
+
+test('only the admin can see, reset or delete accounts', async () => {
+  const main = api, name = 'Pixel Shark 5001', kid = 'Pixel Shark 5002', N = { password: PASS }
+  try {
+    api = makeApi({ query, send: null })
+    const s = await call('POST', 'signup', { name, ...N }), k = await call('POST', 'signup', { name: kid, ...N })
+    for (const path of ['admin/accounts', 'admin/reset', 'admin/delete']) assert.equal((await call('POST', path, N, { cookie: s.cookie })).status, 404, 'closed while no admin is set')
+    api = makeApi({ query, send: null, admin: name })
+    const list = await call('POST', 'admin/accounts', { find: 'pixel shark 500' }, { cookie: s.cookie })
+    assert.equal(list.total, 2); assert.deepEqual(Object.keys(list.accounts.find(a => a.name === kid)).sort(), ['id', 'lastUsed', 'made', 'name'])
+    assert.equal((await call('POST', 'admin/accounts', { find: "%' OR 1=1 --" }, { cookie: s.cookie })).total, 0)
+    assert.ok((await call('POST', 'admin/accounts', {}, { cookie: s.cookie })).total >= 2)
+    const id = list.accounts.find(a => a.name === kid).id, own = list.accounts.find(a => a.name === name).id
+    for (const path of ['admin/accounts', 'admin/reset', 'admin/delete']) for (const cookie of [k.cookie, undefined]) assert.equal((await call('POST', path, { id: own, admin: true, ...N }, { cookie })).status, 404)
+    for (const path of ['admin/reset', 'admin/delete']) {
+      assert.equal((await call('POST', path, { id, password: 'wrong wrong' }, { cookie: s.cookie })).status, 400, 'needs the password again')
+      assert.equal((await call('POST', path, { id: own, ...N }, { cookie: s.cookie })).status, 400, 'not on the admin account')
+    }
+    const { recovery } = await call('POST', 'admin/reset', { id, ...N }, { cookie: s.cookie })
+    assert.equal((await call('POST', 'recover', { user: kid, recovery: k.recovery, password: 'new purple boats' })).status, 400, 'the old code stops')
+    const back = await call('POST', 'recover', { user: kid, recovery, password: 'new purple boats' }); assert.equal(back.status, 200); assert.equal(back.admin, undefined)
+    assert.equal((await call('POST', 'admin/delete', { id, ...N }, { cookie: s.cookie })).status, 200)
+    assert.equal((await call('GET', 'me', null, { cookie: back.cookie })).name, null)
+    assert.equal((await call('POST', 'login', { user: kid, password: 'new purple boats' })).status, 401)
+  } finally { api = main }
+})

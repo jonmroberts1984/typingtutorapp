@@ -15,8 +15,9 @@ function syncSoon(ms = 4000) { if (!me()) return; clearTimeout(syncT); syncT = s
 const forget = id => { if (me()) { write(GONE, [...(read(GONE) || []), id]); syncSoon(500); } };
 function sync() { if (!me()) return Promise.resolve(); if (syncing) { again = true; return syncing; } return syncing = syncRun().finally(() => { syncing = null; if (again) { again = false; syncSoon(500); } }); }
 async function syncRun() {
+  if (stash) return syncSoon(); // wait until a run with admin powers is over
   try {
-    let { players: far } = await call('players');
+    let { players: far } = await call('players'); if (stash) return syncSoon();
     for (let round = 0; round < 4; round++) {
       const out = [], gone = read(GONE) || [], sent = gone.length; let changed = false;
       for (const p of far) {
@@ -33,7 +34,7 @@ async function syncRun() {
       if (real.length && !peek(cur).set.ready && !game && real.length < players.length && !$('#acct')) { cur = real[0]; S = tidy(read(lsOf(cur))); lastLevel = level(); players.filter(id => !real.includes(id)).forEach(id => removePlayer(id, false)); changed = true; }
       write(PK, players); write(CK, cur); if (changed) refresh();
       if (!out.length) { if ((read(GONE) || []).length === sent) write(GONE, []); break; }
-      far = (await call('players', { players: out })).players;
+      far = (await call('players', { players: out })).players; if (stash) return syncSoon();
     }
     note = 'Up to date.';
   } catch (e) { if (e.status === 401) { acct.email = acct.name = null; note = ''; refresh(); } else { note = 'Not up to date. It will try again soon.'; syncSoon(60000); } }
@@ -56,7 +57,7 @@ function arrive(r, fresh) {
   if (fresh && !link) { shelve(players.filter(id => id !== cur)); for (const id of players) if (id !== cur) removePlayer(id, false); }
   else if (fresh || (link !== who && link !== 1)) { if (!link) shelve(players); clearPlayers(); }
   if (fresh && r.name) setOpt('name', r.name);
-  write(GONE, []); write(LINK, who); acct.email = r.email || null; acct.name = r.name || null;
+  write(GONE, []); write(LINK, who); acct.email = r.email || null; acct.name = r.name || null; acct.admin = r.admin === true; lastLevel = level();
 }
 
 // ---- the forms
@@ -140,6 +141,6 @@ async function acctAct(a, b, wipe) {
 }
 async function startAcct() {
   try { acct = await call('me'); } catch { return; }
-  if (me()) { write(LINK, me()); await sync(); } refresh();
+  if (me()) { lastLevel = level(); write(LINK, me()); await sync(); } refresh();
 }
 document.addEventListener('visibilitychange', () => { if (me()) document.hidden ? sync() : syncSoon(300); });

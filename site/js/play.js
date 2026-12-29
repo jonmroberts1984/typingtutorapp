@@ -48,7 +48,7 @@ class Tally {
   get wpm() { return this.ms > 1500 ? Math.round((this.hit - 1) / 5 / (this.ms / 60000)) : 0; }
 }
 const record = (id, t) => { if (t.hit > 9 && !tapped) S.log = [...S.log, { t: Date.now(), id, wpm: t.wpm, acc: t.acc }].slice(-60); };
-const score = (g, s) => { if (tapped) g = 'tap-' + g; const old = best(S, g); if (s > 0) S.hi[g] = topFive([...(S.hi[g] || []), { t: Date.now(), s }]); if (tapped) return s > old; const a = rankOf(g, old), b = rankOf(g, Math.max(old, s)); if (rankStep(b) > rankStep(a)) toast(emblem(b), a.t < 0 ? 'Ranked' : 'Rank up', `${LADDERS[g][0]}: ${b.name}`); return s > old; };
+const score = (g, s) => { if (stash) return false; if (tapped) g = 'tap-' + g; const old = best(S, g); if (s > 0) S.hi[g] = topFive([...(S.hi[g] || []), { t: Date.now(), s }]); if (tapped) return s > old; const a = rankOf(g, old), b = rankOf(g, Math.max(old, s)); if (!allTitan(S) && rankStep(b) > rankStep(a)) toast(emblem(b), a.t < 0 ? 'Ranked' : 'Rank up', `${LADDERS[g][0]}: ${b.name}`); return s > old; };
 
 let paused = false;
 addEventListener('keydown', e => {
@@ -72,13 +72,16 @@ function resume() { if (!paused) return; paused = false; $('.veil', playEl)?.rem
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 function open(g, html, colours = {}) {
-  modal.hidden = true; paused = false; game?.stop?.(); $('#toasts').textContent = ''; document.querySelectorAll('.bit').forEach(b => b.remove()); game = g; fitKeys(g); playEl.innerHTML = html; playEl.hidden = false;
+  modal.hidden = true; paused = false; game?.stop?.(); unstash(); if (cheating()) stash = structuredClone(S); $('#toasts').textContent = ''; document.querySelectorAll('.bit').forEach(b => b.remove()); game = g; fitKeys(g); playEl.innerHTML = html; playEl.hidden = false;
   if (colours.r != null) Object.assign(colours, sceneLook(colours.r));
   for (const k of ['pg', 'sk', 'gr']) playEl.style.setProperty('--' + k, colours[k] || '');
   $('.quit', playEl).onclick = leave; document.activeElement?.blur(); window.focus();
 }
-function leave() { game?.stop?.(); game = null; paused = false; modal.hidden = true; playEl.hidden = true; save(); award(); show(view); }
-function finish() { game?.stop?.(); game = null; save(); }
+// a run with admin powers keeps only the practice: time and key counts
+let uncounted = false;
+function unstash() { uncounted = !!stash; if (stash) { S = { ...stash, days: S.days, keys: S.keys, set: S.set }; stash = null; } }
+function leave() { game?.stop?.(); game = null; unstash(); paused = false; modal.hidden = true; playEl.hidden = true; save(); award(); show(view); }
+function finish() { game?.stop?.(); game = null; unstash(); save(); }
 const topBar = (title, right) => `<div class="top"><button class="quit">Leave</button><h2>${esc(title)}</h2>${right}</div>`;
 function drawText(el, txt) { let i = 0; el.innerHTML = (txt.match(/[^ ]+ ?| /g) || []).map(w => `<span class="w">${[...w].map(c => `<span class="c" data-i="${i++}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</span>`).join(''); }
 const cell = i => $(`.text [data-i="${i}"]`, playEl);
@@ -111,7 +114,7 @@ function startStage(st, custom) {
         scene();
       } else {
         T.wrong(want); el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); tipping = false; coach(want, true);
-        if (!custom) { hearts--; drawHearts(); anim('#runner', 'hit'); if (!hearts) return end(false); }
+        if (!custom) { if (!god()) hearts--; drawHearts(); anim('#runner', 'hit'); if (!hearts) return end(false); }
         scene();
       }
     }
@@ -135,7 +138,7 @@ function startStage(st, custom) {
     if (pass && !custom) S.st[st.id] = { stars: Math.max(n, old?.stars || 0), acc: Math.max(a, old?.acc || 0), wpm: Math.max(T.wpm, old?.wpm || 0) };
     finish(); sound(pass ? 'win' : 'lose'); if (pass) confetti(); award(); save();
     const bad = Object.entries(T.bad).sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => keyName(x[0]));
-    const nx = STAGES[st.n + 1], title = !won ? st.boss ? `${BOSSES[st.boss]} wins` : 'Out of lives' : custom ? 'Practice done' : st.boss ? `${BOSSES[st.boss]} is beaten!` : old ? 'Stage cleared!' : `${rarity(st.hero)[0]} hero: ${HEROES[st.hero].n}`;
+    const nx = STAGES[st.n + 1], title = !won ? st.boss ? `${BOSSES[st.boss]} wins` : 'Out of lives' : custom ? 'Practice done' : st.boss ? `${BOSSES[st.boss]} is beaten!` : old || uncounted ? 'Stage cleared!' : `${rarity(st.hero)[0]} hero: ${HEROES[st.hero].n}`;
     const note = !won ? `All ${LIVES} lives gone, so this run is over.${bad.length ? ` Keys that cost you most: ${bad.join(', ')}` : ''}` : bad.length ? `Keys to watch: ${bad.join(', ')}` : 'Not a single slip!';
     result({
       pic: custom ? ball() : st.boss ? bossArt(st.boss) : pass ? hero(st.hero) : chest(), title, stars: custom ? null : n, glow: pass && st.hero && rarity(st.hero)[1], note, figs: [[a + '%', 'correct'], [T.wpm, 'words a minute']],
@@ -144,7 +147,7 @@ function startStage(st, custom) {
   }
 }
 function result({ glow, pic, title, stars, note, figs, go, alt }) {
-  modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="Result"><div class="hero" style="--r:${glow || 'transparent'}">${pic}</div><h2>${esc(title)}</h2>${stars == null ? '' : starRow(stars, 'big')}<dl>${figs.map(f => `<div><dd>${esc(f[0])}</dd><dt>${esc(f[1])}</dt></div>`).join('')}</dl><p>${esc(note)}</p><div class="row">${go ? `<button class="btn" id="go">${go[0]}</button>` : ''}${alt ? `<button class="btn alt" id="alt">${alt[0]}</button>` : ''}<button class="btn ${go ? 'alt' : ''}" id="home">${go ? 'Back' : view === 'map' ? 'Back to map' : view === 'arcade' ? 'Back to arcade' : 'Back'}</button></div></div>`;
+  modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="Result"><div class="hero" style="--r:${glow || 'transparent'}">${pic}</div><h2>${esc(title)}</h2>${stars == null ? '' : starRow(stars, 'big')}<dl>${figs.map(f => `<div><dd>${esc(f[0])}</dd><dt>${esc(f[1])}</dt></div>`).join('')}</dl><p>${esc(note)}</p>${uncounted ? '<p class="unc">Admin powers were on, so this run didn’t count.</p>' : ''}<div class="row">${go ? `<button class="btn" id="go">${go[0]}</button>` : ''}${alt ? `<button class="btn alt" id="alt">${alt[0]}</button>` : ''}<button class="btn ${go ? 'alt' : ''}" id="home">${go ? 'Back' : view === 'map' ? 'Back to map' : view === 'arcade' ? 'Back to arcade' : 'Back'}</button></div></div>`;
   modal.hidden = false; if (go) $('#go').onclick = go[1]; if (alt) $('#alt').onclick = alt[1]; $('#home').onclick = leave;
   setTimeout(() => !modal.hidden && $(go ? '#go' : '#home')?.focus(), 900); // late, so leftover typing doesn't press it
 }
@@ -168,7 +171,7 @@ function speedRun() {
   more();
   const wpm = () => Math.round(T.hit / 5 / Math.max(.05, (60 - left) / 60));
   function tick() {
-    if (paused) return; const n = performance.now(); left = Math.max(0, left - (n - last) / 1000); last = n;
+    if (paused) return; const n = performance.now(); left = Math.max(0, left - (n - last) / 1000 * (admin() ? ADM.rate : 1)); last = n;
     $('#tm').textContent = Math.ceil(left); if (left < 57) $('#sp').textContent = wpm() + ' wpm'; $('#runner', playEl).style.left = 8 + (60 - left) / 60 * 82 + '%';
     if (left <= 0) {
       const s = Math.round(T.hit / 5 * Math.min(1, T.acc / 90)), top = score('speed', s); S.xp += 10; record('speed', T); finish(); sound('win'); if (top) confetti(); award(); save();

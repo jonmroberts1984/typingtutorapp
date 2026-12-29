@@ -18,6 +18,7 @@ function merge(a, b) {
   for (const k of ['xp', 'combo', 'wins', 'hardWin', 'wave', 'bestStreak', 'matches', 'goals', 'supers', 'slimes', 'tut']) o[k] = Math.max(a[k], b[k]);
   return o;
 }
+let stash = null; // real progress, kept aside during a run with admin powers on. That run is never saved or sent
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 
 // ---- names are picked from these lists and never typed, so nobody gives their real name
@@ -34,8 +35,9 @@ if (!players.length) players = [newId()]; if (!players.includes(cur)) cur = play
 // the first version called everyone's first player p1. Ids must differ between computers, or two children would be mixed up in one account
 if (players.includes('p1')) { const id = newId(), old = read(lsOf('p1')); if (old) write(lsOf(id), old); try { localStorage.removeItem(lsOf('p1')); } catch { } players = players.map(p => p === 'p1' ? id : p); if (cur === 'p1') cur = id; write(PK, players); write(CK, cur); }
 let lastLevel = 0, S = tidy(read(lsOf(cur)));
-const peek = id => id === cur ? S : tidy(read(lsOf(id)));
-function save() { write(PK, players); write(CK, cur); write(lsOf(cur), S); syncSoon(); }
+const kept = () => stash ? { ...stash, days: S.days, keys: S.keys, set: S.set } : S;
+const peek = id => id === cur ? kept() : tidy(read(lsOf(id)));
+function save() { write(PK, players); write(CK, cur); write(lsOf(cur), kept()); syncSoon(); }
 function setOpt(k, v) { S.set[k] = v; S.set.t = Math.max(Date.now(), S.set.t + 1); save(); }
 function switchPlayer(id) { if (id === cur || !players.includes(id)) return; save(); cur = id; S = tidy(read(lsOf(cur))); lastLevel = level(); write(CK, cur); }
 function addPlayer() { const id = newId(); players.push(id); write(PK, players); return id; }
@@ -46,12 +48,13 @@ function eraseAll() { try { Object.keys(localStorage).filter(k => k.startsWith(L
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const today = () => S.days[dayKey()] || 0;
 function streak() { const d = new Date(); let n = 0; if (!today()) d.setDate(d.getDate() - 1); while (S.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
-const levelOf = xp => Math.floor((1 + Math.sqrt(1 + 4 * xp / 60)) / 2), level = () => levelOf(S.xp);
+const levelOf = xp => Math.floor((1 + Math.sqrt(1 + 4 * xp / 60)) / 2), adminLevel = () => admin() && S.set.lvl > 0 ? S.set.lvl : 0, level = () => adminLevel() || levelOf(S.xp), xpNow = () => adminLevel() ? levelXp(adminLevel()) : S.xp;
 const levelXp = l => 60 * l * (l - 1);
 const unlocked = n => S.set.all || n <= S.set.start || n === 0 || !!S.st['s' + n]; // the stage before it is finished
 const topStage = () => { let t = 0; for (const s of STAGES) if (unlocked(s.n)) t = s.n; return t; };
 const nextStage = () => STAGES.find(s => s.n >= S.set.start && !S.st[s.id]) || STAGES.find(s => !S.st[s.id]) || STAGES[24];
-const owned = id => STARTERS.includes(id) || HEROES[id]?.l <= level() || STAGES.some(s => s.hero === id && S.st[s.id]);
+const allMine = () => admin() && S.set.chars === 'all';
+const owned = id => allMine() || STARTERS.includes(id) || HEROES[id]?.l <= level() || STAGES.some(s => s.hero === id && S.st[s.id]);
 function award() {
   if (level() > lastLevel) { for (const id of LEGENDS) if (HEROES[id].l > lastLevel && HEROES[id].l <= level()) toast(hero(id), 'New character', `${HEROES[id].n} is in your Locker`); lastLevel = level(); }
   S.bestStreak = Math.max(S.bestStreak, streak());

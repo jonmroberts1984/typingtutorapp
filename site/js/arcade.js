@@ -4,7 +4,7 @@ function arcade(o) {
   const G = {
     T, get pts() { return pts; }, get left() { return left; }, get hearts() { return hearts; }, live: !o.waits,
     add(n) { pts += Math.round(n); hud(); },
-    lose(n = 1) { if (!o.lives || over) return; hearts = Math.max(0, hearts - n); hud(); if (!hearts) G.end(); },
+    lose(n = 1) { if (!o.lives || over || god()) return; hearts = Math.max(0, hearts - n); hud(); if (!hearts) G.end(); },
     miss(ch) { T.wrong(ch); coach(ch, true); G.lose(); },
     say(m, ms = 800) { const e = $('#gm'); e.textContent = m; setTimeout(() => { if (e.textContent === m) e.textContent = ''; }, ms); },
     el(html, cls = '') { const e = document.createElement('div'); e.className = 'mover ' + cls; e.innerHTML = html; G.sc.append(e); return e; },

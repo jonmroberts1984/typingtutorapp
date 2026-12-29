@@ -18,7 +18,7 @@ const send = key && from
 
 let api: ReturnType<typeof makeApi>
 export default async (req: Request, context: Context) => {
-  api ??= makeApi({ send, query: async (text, values = []) => (await getDatabase().pool.query(text, values as any[])).rows })
+  api ??= makeApi({ send, admin: Netlify.env.get('ADMIN_USERNAME'), query: async (text, values = []) => (await getDatabase().pool.query(text, values as any[])).rows })
   return api(req, context.ip || 'unknown')
 }
 
