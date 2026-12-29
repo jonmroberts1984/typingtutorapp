@@ -13,7 +13,7 @@ function arcade(o) {
     end(title, note) {
       if (over) return; over = true;
       const top = score(o.id, pts); S.xp += 10 + Math.min(40, T.hit / 8 | 0); record(o.id, T); finish(); sound(top ? 'win' : 'lose'); if (top) confetti(); award(); save();
-      result({ pic: hero(S.set.hero), title: title || (top ? 'New high score!' : o.lives ? 'Out of lives' : 'Time!'), figs: [[pts.toLocaleString(), o.unit || 'points'], [T.acc + '%', 'correct']], note: note || (top && title ? 'New high score!' : `Best: ${best(S, o.id).toLocaleString()}`), go: o.lives ? null : ['Play again', o.again] });
+      result({ pic: hero(S.set.hero), title: title || (top ? 'New high score!' : o.lives ? 'Out of lives' : 'Time!'), figs: [[pts.toLocaleString(), o.unit || 'points'], [T.acc + '%', 'correct']], note: note || (top && title ? 'New high score!' : `Best: ${best(S, (tapped ? 'tap-' : '') + o.id).toLocaleString()}`), go: o.lives ? null : ['Play again', o.again] });
     }
   };
   const hud = () => { if (o.lives) $('#lv').innerHTML = livesRow(hearts); $('#sc').textContent = pts.toLocaleString(); if (o.time) $('#tm').textContent = Math.ceil(left); };

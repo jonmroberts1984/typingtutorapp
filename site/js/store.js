@@ -1,7 +1,7 @@
 // Progress. It stays in this browser, unless a parent logs in: then js/account.js also keeps a copy in the parent's account.
 const LS = 'keyblitz-1', PK = 'keyblitz-1:players', CK = 'keyblitz-1:current';
 const blank = () => ({ set: { t: 0, name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', easy: false, rival: 0, ready: false },
-  st: {}, keys: {}, days: {}, hi: {}, aw: {}, log: [], xp: 0, combo: 0, wins: 0, hardWin: 0, wave: 0, bestStreak: 0, matches: 0, goals: 0, supers: 0, slimes: 0, tut: 0 });
+  st: {}, keys: {}, days: {}, hi: {}, aw: {}, ios: {}, log: [], xp: 0, combo: 0, wins: 0, hardWin: 0, wave: 0, bestStreak: 0, matches: 0, goals: 0, supers: 0, slimes: 0, tut: 0 });
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function tidy(x) { const b = blank(); if (!isObj(x)) return b; for (const k in b) if (typeof x[k] === typeof b[k] && Array.isArray(x[k]) === Array.isArray(b[k])) b[k] = k === 'set' ? { ...b.set, ...x.set } : x[k]; if (!HEROES[b.set.hero]) b.set.hero = 'striker'; if (!isName(b.set.name)) b.set.name = ''; return structuredClone(b); }
 const topFive = l => { const s = {}; return l.filter(x => !s[x.t] && (s[x.t] = 1)).sort((a, b) => b.s - a.s || a.t - b.t).slice(0, 5); };
@@ -12,6 +12,7 @@ function merge(a, b) {
   for (const k in b.keys) { const x = o.keys[k] || [0, 0], y = b.keys[k]; o.keys[k] = x[0] + x[1] >= y[0] + y[1] ? x : y; }
   for (const k in b.days) o.days[k] = Math.max(o.days[k] || 0, b.days[k]);
   for (const k in b.aw) o.aw[k] = Math.min(o.aw[k] || Infinity, b.aw[k]);
+  for (const k in b.ios) o.ios[k] = Math.max(o.ios[k] || 0, b.ios[k]);
   for (const k in b.hi) o.hi[k] = topFive([...(o.hi[k] || []), ...b.hi[k]]);
   const seen = {}; o.log = [...a.log, ...b.log].filter(x => !seen[x.t] && (seen[x.t] = 1)).sort((x, y) => x.t - y.t).slice(-60);
   for (const k of ['xp', 'combo', 'wins', 'hardWin', 'wave', 'bestStreak', 'matches', 'goals', 'supers', 'slimes', 'tut']) o[k] = Math.max(a[k], b[k]);

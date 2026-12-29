@@ -7,7 +7,7 @@ const SHIFTED = { '?': '/', '!': '1' };
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const baseKey = c => SHIFTED[c] || c.toLowerCase();
 const needShift = c => c in SHIFTED || /[A-Z]/.test(c);
-const board = () => S.set.help === 'none' ? '' : `<div class="kb ${S.set.help === 'blank' ? 'blank' : ''}" aria-hidden="true">${ROWS.map(r => `<div>${r.map(k => { const [n, w] = k.split('*'); return w ? `<span class="m" data-k="${n}" style="flex-grow:${w}">${n.replace(/[LR]$/, '')}</span>` : `<span data-k="${esc(k[0])}" class="${'fj'.includes(k[0]) ? 'bump' : ''}" style="--fc:var(--${k.slice(1)})">${esc(k[0].toUpperCase())}</span>`; }).join('')}</div>`).join('')}<div><span class="m" style="flex-grow:3.6"></span><span class="m" data-k=" " style="flex-grow:6;--fc:var(--TH)">Space</span><span class="m" style="flex-grow:3.6"></span></div></div>
+const board = () => S.set.help === 'none' && !tapping() ? '' : `<div class="kb ${S.set.help === 'blank' ? 'blank' : ''}" aria-hidden="true">${ROWS.map(r => `<div>${r.map(k => { const [n, w] = k.split('*'); return w ? `<span class="m" data-k="${n}" style="flex-grow:${w}">${n.replace(/[LR]$/, '')}</span>` : `<span data-k="${esc(k[0])}" class="${'fj'.includes(k[0]) ? 'bump' : ''}" style="--fc:var(--${k.slice(1)})">${esc(k[0].toUpperCase())}</span>`; }).join('')}</div>`).join('')}<div><span class="m bk" data-k="Back">Back</span><span class="m pad" style="flex-grow:3.6"></span><span class="m" data-k=" " style="flex-grow:6;--fc:var(--TH)">Space</span><span class="m pad" style="flex-grow:3.6"></span></div></div>
 <div class="hands" aria-hidden="true">${['L', 'R'].map(h => `<svg viewBox="0 0 190 104"><g ${h === 'R' ? 'transform="matrix(-1 0 0 1 190 0)"' : ''}>${[['P', 14, 36], ['R', 46, 16], ['M', 78, 8], ['I', 110, 18]].map(f => `<rect class="f" data-f="${h + f[0]}" x="${f[1]}" y="${f[2]}" width="27" height="90" rx="13" fill="var(--${h + f[0]})"/>`).join('')}<rect class="f" data-f="TH" x="146" y="52" width="27" height="70" rx="13" fill="var(--TH)" transform="rotate(28 150 80)"/><path d="M12 84h128q14 4 10 30H12z" fill="#dfe6ea"/></g></svg>`).join('')}</div>`;
 function light(c) {
   playEl.querySelectorAll('.kb .on,.hands .on').forEach(e => e.classList.remove('on'));
@@ -47,8 +47,8 @@ class Tally {
   get acc() { const n = this.hit + this.miss; return n ? Math.floor(this.hit / n * 100) : 100; }
   get wpm() { return this.ms > 1500 ? Math.round((this.hit - 1) / 5 / (this.ms / 60000)) : 0; }
 }
-const record = (id, t) => { if (t.hit > 9) S.log = [...S.log, { t: Date.now(), id, wpm: t.wpm, acc: t.acc }].slice(-60); };
-const score = (g, s) => { const old = best(S, g); if (s > 0) S.hi[g] = topFive([...(S.hi[g] || []), { t: Date.now(), s }]); const a = rankOf(g, old), b = rankOf(g, Math.max(old, s)); if (rankStep(b) > rankStep(a)) toast(emblem(b), a.t < 0 ? 'Ranked' : 'Rank up', `${LADDERS[g][0]}: ${b.name}`); return s > old; };
+const record = (id, t) => { if (t.hit > 9 && !tapped) S.log = [...S.log, { t: Date.now(), id, wpm: t.wpm, acc: t.acc }].slice(-60); };
+const score = (g, s) => { if (tapped) g = 'tap-' + g; const old = best(S, g); if (s > 0) S.hi[g] = topFive([...(S.hi[g] || []), { t: Date.now(), s }]); if (tapped) return s > old; const a = rankOf(g, old), b = rankOf(g, Math.max(old, s)); if (rankStep(b) > rankStep(a)) toast(emblem(b), a.t < 0 ? 'Ranked' : 'Rank up', `${LADDERS[g][0]}: ${b.name}`); return s > old; };
 
 let paused = false;
 addEventListener('keydown', e => {
@@ -59,17 +59,20 @@ addEventListener('keydown', e => {
   if (c === 'Backspace' || c === 'Tab') { if (c === 'Backspace') { e.preventDefault(); game.back?.(); } return; }
   if (c.length !== 1) return;
   e.preventDefault(); if (e.repeat) return;
-  const caps = e.getModifierState('CapsLock'); const el = $('.coach');
+  press(c, e.getModifierState('CapsLock'));
+});
+function press(c, caps) {
+  const el = $('.coach');
   const k = playEl.querySelector(`.kb [data-k="${CSS.escape(baseKey(c))}"]`); if (k) { k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 90); }
   const g = game; g.key(c);
   if (caps && game === g && el) el.textContent = 'Caps Lock is on. Tap it once to turn it off.';
-});
-function pause() { if (!game || paused) return; paused = true; game.pause?.(true); const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<h2>Paused</h2><p>Click here or press any key to carry on.</p>'; v.onclick = resume; playEl.append(v); }
+}
+function pause() { if (!game || paused) return; paused = true; game.pause?.(true); const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<h2>Paused</h2><p>Tap here or press any key to carry on.</p>'; v.onclick = resume; playEl.append(v); }
 function resume() { if (!paused) return; paused = false; $('.veil', playEl)?.remove(); if (game) { if (game.t) game.t.last = 0; game.pause?.(false); } }
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 function open(g, html, colours = {}) {
-  modal.hidden = true; paused = false; game?.stop?.(); $('#toasts').textContent = ''; document.querySelectorAll('.bit').forEach(b => b.remove()); game = g; playEl.innerHTML = html; playEl.hidden = false;
+  modal.hidden = true; paused = false; game?.stop?.(); $('#toasts').textContent = ''; document.querySelectorAll('.bit').forEach(b => b.remove()); game = g; fitKeys(g); playEl.innerHTML = html; playEl.hidden = false;
   if (colours.r != null) Object.assign(colours, sceneLook(colours.r));
   for (const k of ['pg', 'sk', 'gr']) playEl.style.setProperty('--' + k, colours[k] || '');
   $('.quit', playEl).onclick = leave; document.activeElement?.blur(); window.focus();
@@ -77,7 +80,7 @@ function open(g, html, colours = {}) {
 function leave() { game?.stop?.(); game = null; paused = false; modal.hidden = true; playEl.hidden = true; save(); award(); show(view); }
 function finish() { game?.stop?.(); game = null; save(); }
 const topBar = (title, right) => `<div class="top"><button class="quit">Leave</button><h2>${esc(title)}</h2>${right}</div>`;
-function drawText(el, txt) { let i = 0; el.innerHTML = txt.split(/(?<= )/).map(w => `<span class="w">${[...w].map(c => `<span class="c" data-i="${i++}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</span>`).join(''); }
+function drawText(el, txt) { let i = 0; el.innerHTML = (txt.match(/[^ ]+ ?| /g) || []).map(w => `<span class="w">${[...w].map(c => `<span class="c" data-i="${i++}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</span>`).join(''); }
 const cell = i => $(`.text [data-i="${i}"]`, playEl);
 
 const VIEW = [['tree', 'goalpost', 'tree', 'flower'], ['pine', 'tree', 'pine', 'pine'], ['acacia', 'rock', 'acacia', 'rock'], ['peak', 'snowpine', 'peak', 'snowman'], ['spike', 'castle', 'spike', 'spike']];
@@ -141,7 +144,7 @@ function startStage(st, custom) {
   }
 }
 function result({ glow, pic, title, stars, note, figs, go, alt }) {
-  modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="Result"><div class="hero" style="--r:${glow || 'transparent'}">${pic}</div><h2>${esc(title)}</h2>${stars == null ? '' : starRow(stars, 'big')}<dl>${figs.map(f => `<div><dd>${esc(f[0])}</dd><dt>${esc(f[1])}</dt></div>`).join('')}</dl><p>${esc(note)}</p><div class="row">${go ? `<button class="btn" id="go">${go[0]}</button>` : ''}${alt ? `<button class="btn alt" id="alt">${alt[0]}</button>` : ''}<button class="btn ${go ? 'alt' : ''}" id="home">${go ? 'Back' : view === 'map' ? 'Back to map' : 'Back to arcade'}</button></div></div>`;
+  modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="Result"><div class="hero" style="--r:${glow || 'transparent'}">${pic}</div><h2>${esc(title)}</h2>${stars == null ? '' : starRow(stars, 'big')}<dl>${figs.map(f => `<div><dd>${esc(f[0])}</dd><dt>${esc(f[1])}</dt></div>`).join('')}</dl><p>${esc(note)}</p><div class="row">${go ? `<button class="btn" id="go">${go[0]}</button>` : ''}${alt ? `<button class="btn alt" id="alt">${alt[0]}</button>` : ''}<button class="btn ${go ? 'alt' : ''}" id="home">${go ? 'Back' : view === 'map' ? 'Back to map' : view === 'arcade' ? 'Back to arcade' : 'Back'}</button></div></div>`;
   modal.hidden = false; if (go) $('#go').onclick = go[1]; if (alt) $('#alt').onclick = alt[1]; $('#home').onclick = leave;
   setTimeout(() => !modal.hidden && $(go ? '#go' : '#home')?.focus(), 900); // late, so leftover typing doesn't press it
 }

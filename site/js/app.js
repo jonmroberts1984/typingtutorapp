@@ -5,7 +5,7 @@ const POS = [[11, 60], [30, 76], [49, 58], [67, 75], [87, 62]];
 const seg = (k, opts) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button data-set="${k}" data-val="${v}" aria-pressed="${String(S.set[k]) === String(v)}">${l}</button>`).join('')}</span>`;
 const meter = (t, p) => `<div class="meter"><span>${t}</span><i><b style="width:${Math.min(100, p * 100)}%"></b></i></div>`;
 const V = {
-  home: homePage, about: aboutPage,
+  home: homePage, about: aboutPage, thumbs: thumbsPage,
   map() {
     const nx = nextStage(), mins = Math.floor(today() / 60), l = level(), str = streak(), all = doneN(S) === 25;
     return `<div id="hero">${heroPanel()}<div class="sun"></div>${[[4, 70, 210], [40, 50, 260], [68, 62, 190]].map(([x, , w]) => `<div class="scn far" style="left:${x}%;bottom:-46px;width:${w}px">${svg(SCN.peak)}</div>`).join('')}
@@ -20,8 +20,8 @@ const V = {
     }).join('')}</section>`).join('')}`;
   },
   arcade() {
-    const tr = tricky(), hs = g => { const l = S.hi[g] || []; return l.length ? `<details><summary>Best: <b>${l[0].s.toLocaleString()}</b></summary><ol aria-label="High scores">${l.map((x, i) => `<li><span>${i + 1}. ${new Date(x.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span><b>${x.s.toLocaleString()}</b></li>`).join('')}</ol></details>` : '<p class="nos">No score yet</p>'; };
-    return `<div class="wrap"><h2>Arcade</h2><p class="lead">${GAMES.length} games, ${GAMES.filter(g => S.hi[g[0]]?.length).length} played. Tap a best score to see your top five.</p><p class="opts2"><span>Letters ${seg('letters', [['learned', 'Ones I’ve unlocked'], ['all', 'Whole alphabet']])}</span><span>Rivals ${seg('rival', RIVALS.map((r, i) => [i, r[0]]))}</span></p>
+    const tr = tricky(), hs = g => { const l = S.hi[(tapping() ? 'tap-' : '') + g] || []; return l.length ? `<details><summary>Best: <b>${l[0].s.toLocaleString()}</b></summary><ol aria-label="High scores">${l.map((x, i) => `<li><span>${i + 1}. ${new Date(x.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span><b>${x.s.toLocaleString()}</b></li>`).join('')}</ol></details>` : '<p class="nos">No score yet</p>'; };
+    return `<div class="wrap"><h2>Arcade</h2><p class="lead">${GAMES.length} games, ${GAMES.filter(g => S.hi[(tapping() ? 'tap-' : '') + g[0]]?.length).length} played. Tap a best score to see your top five.${tapping() ? ` Scores you get by tapping the screen are kept apart, so they don’t change your ranks.` : ``}</p><p class="opts2"><span>Letters ${seg('letters', [['learned', 'Ones I’ve unlocked'], ['all', 'Whole alphabet']])}</span><span>Rivals ${seg('rival', RIVALS.map((r, i) => [i, r[0]]))}</span></p>
     <div class="games">${GAMES.map(([id, name, text, , art, extra]) => `<article class="game">${art()}<div class="body"><h3>${name}</h3><p>${text}</p>${extra ? `<p class="nos">Rival: ${RIVALS[S.set.rival][0]}</p>` : ''}${hs(id)}<button class="btn" data-go="${id}">Play</button></div></article>`).join('')}</div>
     <section class="sub panel"><h3>Tricky keys</h3><p style="margin-bottom:12px">${tr.length ? `Right now these trip you up most: <b>${tr.map(k => esc(keyName(k))).join(', ')}</b>` : 'Play a few stages and this will find the keys you miss most, then build practice just for them.'}</p>${tr.length ? '<button class="btn" data-go="tricky">Practise them</button>' : ''}</section></div>`;
   },
@@ -73,7 +73,7 @@ const V = {
     <div><span>Where progress is saved<small>${me() ? `On this computer, and in your account.` : `Only in this browser, on this computer.`} <a href="privacy.html">Privacy</a></small></span></div><div><span>Delete everything<small>${me() ? `Logs out and removes every player from this computer. The progress in the account stays there until you delete the account.` : `Removes every player on this computer, with their scores and awards. It can’t be undone.`}</small></span><button class="btn alt" id="wipe">Delete everything</button></div></div></section></div>`;
   }
 };
-const PAGEBG = { home: '#0d2027', about: '#0d2027', map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
+const PAGEBG = { home: '#0d2027', about: '#0d2027', thumbs: '#0d2027', map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
 const paintWho = () => { paintAuth(); $('#who').innerHTML = `<span>${esc(acct.name || S.set.name || 'Player')}</span><small>${players.length > 1 ? 'Switch player' : me() ? 'Your profile' : 'Guest'}</small>`; };
 function swap(id) { if (id === cur) return; $('#toasts').textContent = ''; switchPlayer(id); show('map', true); if (!S.set.ready) welcome(); }
 $('#who').onclick = () => show('profile', true);
@@ -94,6 +94,7 @@ main.onclick = e => {
   if (d.acct) return d.acct === 'signup' || d.acct === 'login' ? acctBox(d.acct) : acctAct(d.acct, b);
   if (d.add) return swap(addPlayer());
   if (d.reroll) { setOpt('name', newName()); $('#nmnow').textContent = $('#pname').textContent = S.set.name; return paintWho(); }
+  if (d.thumb) return ready(Object.assign(() => thumbLesson(+d.thumb), { game: 1 }));
   if (d.play) return ready(() => startStage(nextStage()));
   if (d.stage) return ready(() => startStage(S.set.ready && unlocked(+d.stage) ? STAGES[+d.stage] : nextStage()));
   if (d.go) { const g = GAMES.find(g => g[0] === d.go); return g ? ready(Object.assign(() => g[3](), { game: 1 })) : startStage({ ...STAGES[topStage()], boss: null, hero: null }, trickyLines(tricky(), topStage(), 5)); }
@@ -107,7 +108,7 @@ function welcome(then) {
   <div class="cards" data-g="hero">${[...STARTERS, LEGENDS[0]].map((p, i) => `<button data-v="${p}" aria-pressed="${!i}">${hero(p)}${HEROES[p].n}</button>`).join('')}</div>
   <div class="opts" data-g="start"><button data-v="0" aria-pressed="true">I hunt for each key</button><button data-v="5" aria-pressed="false">I know the home row (ASDF JKL;)</button><button data-v="18" aria-pressed="false">I can type without looking</button></div>
   <div class="opts" data-g="easy"><button data-v="0" aria-pressed="true">Normal: 10 lives</button><button data-v="1" aria-pressed="false">Easy: win lives back for 15 right keys in a row</button></div>
-  <button class="btn" id="begin">Start</button><p id="wlog"${acct.on && !me() ? `` : ` hidden`}>Have an account? <button id="wl">Log in</button></p></div>`;
+  <button class="btn" id="begin">Start</button><p class="tip1">No keyboard? Tap the keys on the screen. To learn real touch typing, use a computer, or an iPad with a keyboard.</p><p id="wlog"${acct.on && !me() ? `` : ` hidden`}>Have an account? <button id="wl">Log in</button></p></div>`;
   modal.hidden = false;
   modal.querySelectorAll('[data-g]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); g.dataset.g === 'hero' ? who = b.dataset.v : g.dataset.g === 'easy' ? easy = b.dataset.v === '1' : start = +b.dataset.v; });
   $('#wl').onclick = () => acctBox('login');

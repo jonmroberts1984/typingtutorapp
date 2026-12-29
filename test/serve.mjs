@@ -11,7 +11,7 @@ const pool = new pg.Pool({ connectionString: url, max: 1 }), port = +process.env
 const send = process.env.NO_EMAIL ? null : async (to, subject) => { console.log(to, subject) }
 const api = makeApi({ query: async (t, v = []) => (await pool.query(t, v)).rows, send })
 const headers = Object.fromEntries((await readFile('site/_headers', 'utf8')).split('\n').slice(1).filter(Boolean).map(l => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]))
-const TYPES = { css: 'text/css', js: 'text/javascript', html: 'text/html', woff2: 'font/woff2' }
+const TYPES = { css: 'text/css', js: 'text/javascript', html: 'text/html', woff2: 'font/woff2', png: 'image/png' }
 http.createServer(async (q, r) => {
   const path = new URL(q.url, 'http://localhost').pathname
   if (path.startsWith('/api/')) {
