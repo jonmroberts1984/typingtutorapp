@@ -1,6 +1,6 @@
 // Progress. It stays in this browser, unless a parent logs in: then js/account.js also keeps a copy in the parent's account.
 const LS = 'keyblitz-1', PK = 'keyblitz-1:players', CK = 'keyblitz-1:current';
-const blank = () => ({ set: { t: 0, name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', rival: 0, ready: false },
+const blank = () => ({ set: { t: 0, name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', easy: false, rival: 0, ready: false },
   st: {}, keys: {}, days: {}, hi: {}, aw: {}, log: [], xp: 0, combo: 0, wins: 0, hardWin: 0, wave: 0, bestStreak: 0, matches: 0, goals: 0, supers: 0, slimes: 0, tut: 0 });
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function tidy(x) { const b = blank(); if (!isObj(x)) return b; for (const k in b) if (typeof x[k] === typeof b[k] && Array.isArray(x[k]) === Array.isArray(b[k])) b[k] = k === 'set' ? { ...b.set, ...x.set } : x[k]; if (!HEROES[b.set.hero]) b.set.hero = 'striker'; if (!isName(b.set.name)) b.set.name = ''; return structuredClone(b); }
@@ -23,7 +23,7 @@ const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { 
 const FIRST = 'Turbo Cosmic Shadow Rocket Thunder Pixel Frosty Mighty Swift Golden Neon Lucky Brave Electric Mystic Silent Blazing Super Stormy Clever'.split(' ');
 const LAST = 'Falcon Comet Wizard Striker Dragon Ninja Racer Knight Phoenix Panther Pilot Viking Ranger Meteor Captain Tiger Goalie Robot Shark Raider'.split(' ');
 const newName = () => `${pick(FIRST)} ${pick(LAST)} ${10 + rnd(90)}`;
-const isName = n => { const [a, b, c, d] = String(n).split(' '); return FIRST.includes(a) && LAST.includes(b) && /^[1-9]\d$/.test(c) && d === undefined; };
+const isName = n => { const [a, b, c, d] = String(n).split(' '); return FIRST.includes(a) && LAST.includes(b) && /^[1-9]\d{1,3}$/.test(c) && d === undefined; };
 
 // ---- players who share this computer, each with their own save
 const lsOf = id => LS + ':' + id;

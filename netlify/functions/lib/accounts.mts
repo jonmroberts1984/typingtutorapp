@@ -1,11 +1,11 @@
 // Everything behind /api/*. Kept apart from Netlify so the tests can run it against a local database.
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
-import { isName } from './names.mjs'
+import { FIRST, LAST, canon, isName } from './names.mjs'
 
 type Row = Record<string, any>
 export type Deps = {
   query: (text: string, values?: unknown[]) => Promise<Row[]>
-  send: ((to: string, subject: string, text: string) => Promise<void>) | null // null until email is set up: then a password logs in on its own, and a recovery code replaces emailed resets
+  send: ((to: string, subject: string, text: string) => Promise<void>) | null // null until email is set up. Only accounts with an email use codes; the others have a recovery code
   secure?: boolean
 }
 
@@ -13,7 +13,7 @@ const DAY = 86400
 const SESSION_DAYS = 60
 const CODE_MINUTES = 10
 const MAX_TRIES = 5
-const SIGNUPS_A_DAY = 500
+const SIGNUPS_A_DAY = 2000
 const EMAILS_A_DAY = 90 // the free email plan allows 100
 const MAX_PLAYERS = 24
 const MAX_SAVE = 60_000
@@ -47,11 +47,13 @@ const emailOf = (x: unknown) => {
   if (e.length > 200 || !/^[^\s@<>"',;:()\\]+@[^\s@<>"',;:()\\]+\.[a-z0-9-]{2,}$/.test(e)) throw new Stop(400, 'Check the email address.')
   return e
 }
-const passOf = (x: unknown, email: string) => {
+// accounts are found by username, or by email for a parent's
+const whoOf = (x: unknown): [col: 'email' | 'name', val: string] => String(x ?? '').includes('@') ? ['email', emailOf(x)] : ['name', canon(x) ?? '']
+const passOf = (x: unknown, who: string) => {
   const p = String(x ?? '')
-  if (p.length < 10 || p.length > 200) throw new Stop(400, 'Use a password with at least 10 characters.')
-  const low = p.toLowerCase()
-  if (low === email || /^(.)\1+$/.test(low) || COMMON.some(c => low.replace(/[^a-z0-9]/g, '').startsWith(c) && low.length < 14)) throw new Stop(400, 'That password is too easy to guess. Try a few unrelated words.')
+  if (p.length < 8 || p.length > 200) throw new Stop(400, 'Use a password with at least 8 characters.')
+  const low = p.toLowerCase(), bare = low.replace(/[^a-z0-9]/g, '')
+  if (low === who || (canon(who) && bare.includes(who.toLowerCase().replace(/[^a-z]/g, ''))) || /^(.)\1+$/.test(low) || COMMON.some(c => bare.startsWith(c) && low.length < 14)) throw new Stop(400, 'That password is too easy to guess. Try a few unrelated words.')
   return p
 }
 
@@ -101,7 +103,7 @@ export function makeApi({ query, send, secure = true }: Deps) {
   async function who(req: Request) {
     const t = readCookie(req)
     if (!t) return null
-    const [a] = await query('SELECT a.id, a.email, a.pass FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = $1 AND s.expires_at > now()', [sha(t)])
+    const [a] = await query('SELECT a.id, a.email, a.name, a.pass FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = $1 AND s.expires_at > now()', [sha(t)])
     return a || null
   }
   async function need(req: Request) {
@@ -115,57 +117,68 @@ export function makeApi({ query, send, secure = true }: Deps) {
   const routes: Record<string, (req: Request, body: Row, ip: string) => Promise<[unknown, string?]>> = {
     async 'GET me'(req) {
       const a = await who(req)
-      return [{ on: true, codes: !!send, email: a?.email ?? null }]
+      return [{ on: true, codes: !!send, email: a?.email ?? null, name: a?.name ?? null }]
     },
     // for checking a new deploy: says whether the database answers
     async 'GET ready'(_, __, ip) {
       await limit('ready:' + ip, 30, 3600)
-      await query('SELECT recovery FROM accounts LIMIT 1')
+      await query('SELECT name FROM accounts LIMIT 1')
       return [{ ready: true }]
     },
+    // usernames nobody has yet, for the sign-up page to offer. Numbers get longer once the short ones run low
+    async 'GET names'(_, __, ip) {
+      await limit('names:' + ip, 300, 3600)
+      const any = (l: string[]) => l[randomInt(l.length)]
+      const some = [99, 99, 99, 99, 99, 99, 999, 999, 9999, 9999].map(max => `${any(FIRST)} ${any(LAST)} ${randomInt(10, max + 1)}`)
+      const used = (await query('SELECT name FROM accounts WHERE name = ANY($1)', [some])).map(r => r.name)
+      return [{ names: [...new Set(some)].filter(n => !used.includes(n)).slice(0, 4) }]
+    },
     async 'POST signup'(_, b, ip) {
-      await limit('signup:' + ip, 10, 3600)
+      await limit('signup:' + ip, 40, 3600) // a whole class can share one address
+      if (b.name !== undefined) {
+        const name = canon(b.name)
+        if (!name) throw new Stop(400, 'Pick one of the usernames.')
+        const pass = passOf(b.password, name), recovery = newRecovery()
+        await limit('signup-all', SIGNUPS_A_DAY, DAY, 'Sign-up is busy today. Please try again tomorrow. You can still play without an account.')
+        const [a] = await query('INSERT INTO accounts (name, pass, recovery) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING RETURNING id', [name, await hashPass(pass), recoveryHash(recovery)])
+        if (!a) throw new Stop(409, 'Someone has that username already. Pick another one.')
+        return [{ name, recovery }, await open(a.id)]
+      }
+      if (!send) throw new Stop(404, 'Not found.') // no email address is collected until it can be checked
       const email = emailOf(b.email), pass = passOf(b.password, email)
       if (b.adult !== true) throw new Stop(400, 'Accounts are for parents and guardians. Please tick the box.')
-      if (!send) {
-        await limit('signup-all', SIGNUPS_A_DAY, DAY, 'Sign-up is busy today. Please try again tomorrow. Playing without an account still works.')
-        const recovery = newRecovery()
-        const [a] = await query('INSERT INTO accounts (email, pass, adult_at, recovery) VALUES ($1, $2, now(), $3) ON CONFLICT (email) DO NOTHING RETURNING id, email', [email, await hashPass(pass), recoveryHash(recovery)])
-        if (!a) throw new Stop(409, 'There’s already an account with that email. Log in instead.')
-        return [{ email: a.email, recovery }, await open(a.id)]
-      }
       const hash = await hashPass(pass), [old] = await query('SELECT id FROM accounts WHERE email = $1', [email])
       // the page can't tell a known address from a new one; only the email says so
       return [await start('signup', email, hash, !old, 'Someone tried to make a KeyBlitz account with this email address, but you already have one. Log in instead, or use "Forgot password" on the log in page.\n\nIf this wasn\'t you, you can ignore this email.')]
     },
     async 'POST login'(_, b, ip) {
-      await limit('login:' + ip, 40, 3600)
-      const email = emailOf(b.email)
-      await limit('login:' + email, 12, 3600)
-      const [a] = await query('SELECT id, pass FROM accounts WHERE email = $1', [email])
-      if (!(await checkPass(String(b.password ?? '').slice(0, 200), a?.pass ?? NOBODY)) || !a) throw new Stop(401, 'That email and password don’t match.')
-      if (send) return [await start('login', email, null, true)]
+      await limit('login:' + ip, 120, 3600)
+      const [col, val] = whoOf(b.user)
+      await limit('login:' + val, 12, 3600)
+      const [a] = await query(`SELECT id, email, name, pass FROM accounts WHERE ${col} = $1`, [val])
+      if (!(await checkPass(String(b.password ?? '').slice(0, 200), a?.pass ?? NOBODY)) || !a) throw new Stop(401, 'That username and password don’t match.')
+      if (send && a.email) return [await start('login', a.email, null, true)]
       await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
-      return [{ email }, await open(a.id)]
+      return [{ email: a.email, name: a.name }, await open(a.id)]
     },
     // forgot the password, without email: the recovery code sets a new one, and is swapped for a new code
     async 'POST recover'(_, b, ip) {
-      if (send) throw new Stop(404, 'Not found.')
-      await limit('recover:' + ip, 20, 3600)
-      const email = emailOf(b.email)
-      await limit('recover:' + email, 12, 3600)
-      const pass = await hashPass(passOf(b.password, email)), recovery = newRecovery()
-      const [a] = await query('UPDATE accounts SET pass = $3, recovery = $4, seen_at = now() WHERE email = $1 AND recovery = $2 RETURNING id', [email, recoveryHash(b.recovery), pass, recoveryHash(recovery)])
-      if (!a) throw new Stop(400, 'That email and recovery code don’t match.')
+      await limit('recover:' + ip, 40, 3600)
+      const [col, val] = whoOf(b.user)
+      if (send && col === 'email') throw new Stop(404, 'Not found.')
+      await limit('recover:' + val, 12, 3600)
+      const pass = await hashPass(passOf(b.password, val)), recovery = newRecovery()
+      const [a] = await query(`UPDATE accounts SET pass = $3, recovery = $4, seen_at = now() WHERE ${col} = $1 AND recovery = $2 RETURNING id, email, name`, [val, recoveryHash(b.recovery), pass, recoveryHash(recovery)])
+      if (!a) throw new Stop(400, 'That username and recovery code don’t match.')
       await query('DELETE FROM sessions WHERE account_id = $1', [a.id])
-      return [{ email, recovery }, await open(a.id)]
+      return [{ email: a.email, name: a.name, recovery }, await open(a.id)]
     },
     async 'POST newcode'(req, b) {
       const a = await need(req), recovery = newRecovery()
       await limit('newcode:' + a.id, 10, 3600)
       if (!(await checkPass(String(b.password ?? '').slice(0, 200), a.pass))) throw new Stop(400, 'That password isn’t right.')
       await query('UPDATE accounts SET recovery = $2 WHERE id = $1', [a.id, recoveryHash(recovery)])
-      return [{ email: a.email, recovery }]
+      return [{ email: a.email, name: a.name, recovery }]
     },
     async 'POST forgot'(_, b, ip) {
       if (!send) throw new Stop(404, 'Not found.')
@@ -207,7 +220,7 @@ export function makeApi({ query, send, secure = true }: Deps) {
       const a = await need(req)
       await limit('delete:' + a.id, 10, 3600)
       if (!(await checkPass(String(b.password ?? '').slice(0, 200), a.pass))) throw new Stop(400, 'That password isn’t right.')
-      await query('DELETE FROM codes WHERE email = $1', [a.email])
+      if (a.email) await query('DELETE FROM codes WHERE email = $1', [a.email])
       await query('DELETE FROM accounts WHERE id = $1', [a.id]) // sessions and players go with it
       return [{ ok: true }, cookie('', 0)]
     },
@@ -218,8 +231,8 @@ export function makeApi({ query, send, secure = true }: Deps) {
     },
     // everything kept about this account, for the parent to look at. Passwords and codes are only kept scrambled, so they're left out
     async 'GET data'(req) {
-      const a = await need(req), [r] = await query('SELECT email, created_at, adult_at, seen_at FROM accounts WHERE id = $1', [a.id])
-      return [{ email: r.email, made: r.created_at, agreed: r.adult_at, lastUsed: r.seen_at, players: (await players(a.id)).filter(p => p.data) }]
+      const a = await need(req), [r] = await query('SELECT email, name, created_at, adult_at, seen_at FROM accounts WHERE id = $1', [a.id])
+      return [{ username: r.name, email: r.email, made: r.created_at, agreed: r.adult_at, lastUsed: r.seen_at, players: (await players(a.id)).filter(p => p.data) }]
     },
     // each change names the version it was made from. A stale one is skipped, and the answer shows the current copy
     async 'POST players'(req, b) {

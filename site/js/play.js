@@ -89,7 +89,7 @@ const livesRow = n => `<span class="hearts" role="img" aria-label="${n} of ${LIV
 function startStage(st, custom) {
   const R = REGIONS[st.region], T = new Tally(), count = custom ? 5 : [4, 5, 7][S.set.len] + (st.boss ? 1 : 0);
   const lines = custom || stageLines(st, count), total = lines.join('').length;
-  let L = 0, i = 0, done = 0, hearts = LIVES, tipping = true;
+  let L = 0, i = 0, done = 0, hearts = LIVES, tipping = true, heal = 0;
   const me = hero(S.set.hero);
   const goalArt = st.boss ? bossArt(st.boss) : st.hero ? chest() : ball();
   open({
@@ -99,9 +99,10 @@ function startStage(st, custom) {
       const want = lines[L][i], el = cell(i);
       if (c === want) {
         T.good(c); el.className = 'c done'; i++; done++;
+        if (S.set.easy && !custom && T.combo % 15 === 0 && hearts < LIVES) { hearts++; drawHearts(); sound('award'); coach(want); $('.coach').textContent = '15 right in a row. You won a life back!'; tipping = true; heal = done + 8; }
         if (i >= lines[L].length) { L++; i = 0; if (L >= lines.length) return end(true); sound('word'); newLine(); }
         else mark();
-        tipping = tipping && done < 6;
+        tipping = tipping && done < Math.max(6, heal);
         if (!tipping) coach(lines[L][i]);
         if (st.boss && (i === 0 || want === ' ')) { sound('kick'); anim('#foe', 'hit'); anim('#runner', 'lunge'); }
         scene();

@@ -1,15 +1,16 @@
 // Screens: map, arcade, locker, awards, grown-ups, and the welcome box.
-let view = 'map';
+let view = 'home';
 const main = $('#main'), hi = () => S.set.name || 'player';
 const POS = [[11, 60], [30, 76], [49, 58], [67, 75], [87, 62]];
 const seg = (k, opts) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button data-set="${k}" data-val="${v}" aria-pressed="${String(S.set[k]) === String(v)}">${l}</button>`).join('')}</span>`;
 const meter = (t, p) => `<div class="meter"><span>${t}</span><i><b style="width:${Math.min(100, p * 100)}%"></b></i></div>`;
 const V = {
+  home: homePage, about: aboutPage,
   map() {
     const nx = nextStage(), mins = Math.floor(today() / 60), l = level(), str = streak(), all = doneN(S) === 25;
     return `<div id="hero">${heroPanel()}<div class="sun"></div>${[[4, 70, 210], [40, 50, 260], [68, 62, 190]].map(([x, , w]) => `<div class="scn far" style="left:${x}%;bottom:-46px;width:${w}px">${svg(SCN.peak)}</div>`).join('')}
     <div class="in"><div><h2>${all ? `Citadel cleared, ${esc(hi())}` : `Your move, ${esc(hi())}`}</h2>${meter(`Level ${l}`, (S.xp - levelXp(l)) / (levelXp(l + 1) - levelXp(l)))}${meter(`Today: ${mins} of ${S.set.goal} minutes${str > 1 ? `, ${str} days in a row` : ''}`, today() / 60 / S.set.goal)}
-    <button class="btn" data-stage="${nx.n}">${all ? 'Fight the dragon again' : doneN(S) ? `Play stage ${nx.n + 1}` : 'Start campaign'}</button> <button class="btn alt" data-tut="1">Tutorial</button><div class="pickbg"><span>Background</span>${seg('bg', Object.entries(WORLDS).map(([k, w]) => [k, w[0]]))}</div></div><div class="me">${hero(S.set.hero)}</div></div></div>
+    <button class="btn" data-stage="${nx.n}">${all ? 'Fight the dragon again' : doneN(S) ? `Play stage ${nx.n + 1}` : 'Start campaign'}</button> <button class="btn alt" data-tut="1">Tutorial</button><div class="pickbg"><span>Background</span>${seg('bg', Object.entries(WORLDS).map(([k, w]) => [k, w[0]]))}</div><div class="pickbg"><span>Difficulty</span>${seg("easy", [[false, "Normal"], [true, "Easy"]])}</div></div><div class="me">${hero(S.set.hero)}</div></div></div>
     ${REGIONS.map((r, ri) => `<section class="region" style="background:${world() === 'lands' ? r.sky : 'none'};--glow:${GLOW[ri]}">${panel(ri)}<svg class="land" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 24Q22 8 46 20T100 14V101H0z" fill="${r.ground}"/><path d="M0 97Q30 88 60 95T100 92V101H0z" fill="${r.dark}" opacity=".35"/></svg>
     ${DECOR[ri].map(([k, x, b, w]) => `<div class="scn" style="left:${x}%;bottom:${b}px;width:${w}px;height:${w}px">${svg(SCN[k])}</div>`).join('')}
     <svg class="road" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M-2 68C3 68 5 60 11 60S23 76 30 76S42 58 49 58S60 75 67 75S79 62 87 62S97 68 102 68" fill="none" stroke="${r.path}" stroke-width="24" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><h3>${r.name}</h3>
@@ -42,10 +43,10 @@ const V = {
       ['Typing', [['Correct keys', hits], ['Accuracy', hits ? Math.floor(hits / (hits + miss) * 100) + '%' : '–'], ['Top speed', best(S, 'speed') + ' wpm'], ['Best streak', S.combo + ' keys'], ['Time played', mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + mins % 60 + ' min']]]];
     return `<section class="card" style="background:${(BANNERS[S.set.banner] || BANNERS[0])[1]}"><div class="in"><div class="stage3"><div class="floor"></div><div class="pc">${car('empty', PAINTS[S.set.paint][1])}</div><div class="ph">${hero(S.set.hero)}</div></div>
     <div class="plate"><div class="who"><span class="lvl"><small>Level</small>${l}</span><div><h2 id="pname">${esc(S.set.name || 'Player')}</h2><p class="ttl">${TITLES[S.set.title] || TITLES.rookie}</p></div></div>${meter(`${num(S.xp - levelXp(l))} / ${num(levelXp(l + 1) - levelXp(l))} XP to level ${l + 1}`, (S.xp - levelXp(l)) / (levelXp(l + 1) - levelXp(l)))}<button class="btn alt" data-v="locker">Change hero or car</button></div></div></section>
-    <div class="wrap"><section class="players"><h3>Players</h3><p>Sharing this computer? Each player has their own scores, ranks, characters and progress.</p><div class="crew">${crew}${players.length < 8 ? '<div id="addp"><button class="btn alt" data-add="1">Add a player</button></div>' : ''}</div></section><div class="ranks">${gameRanks(S).slice(0, 3).map(({ id: g, best: b, r }) => { return `<article style="--r:${r.t < 0 ? '#4a626b' : TIERS[r.t][1]}"><div class="em">${emblem(r)}</div><div><h3>${LADDERS[g][0]}</h3><p class="rk">${r.name}</p><p>${b ? `Best: ${num(b)} ${LADDERS[g][1]}` : ''}</p><small>${r.next}</small></div></article>`; }).join('')}</div>
+    <div class="wrap">${acctPanel()}<section class="players"${acct.name ? ` hidden` : ``}><h3>Players</h3><p>Sharing this computer? Each player has their own scores, ranks, characters and progress.</p><div class="crew">${crew}${players.length < 8 ? '<div id="addp"><button class="btn alt" data-add="1">Add a player</button></div>' : ''}</div></section><div class="ranks">${gameRanks(S).slice(0, 3).map(({ id: g, best: b, r }) => { return `<article style="--r:${r.t < 0 ? '#4a626b' : TIERS[r.t][1]}"><div class="em">${emblem(r)}</div><div><h3>${LADDERS[g][0]}</h3><p class="rk">${r.name}</p><p>${b ? `Best: ${num(b)} ${LADDERS[g][1]}` : ''}</p><small>${r.next}</small></div></article>`; }).join('')}</div>
     <p style="margin-bottom:16px"><button class="btn alt" data-v="ranks">See all ranks</button></p><div class="career">${stats.map(([t, rows]) => `<section class="panel"><h3>${t}</h3><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${typeof v === 'number' ? num(v) : v}</dd></div>`).join('')}</dl></section>`).join('')}</div>
     <section class="sub"><h3>Latest awards</h3>${got.length ? `<div class="cards">${got.map(a => `<div>${badge(a.icon, a.tier, 1)}<b>${a.name}</b><small>${a.how}</small></div>`).join('')}</div>` : '<p>None yet. Clear stage 1 to earn the first.</p>'}</section>
-    <section class="sub panel"><h3>Customise</h3><div class="set"><div><span>Player name<small id="nmnow">${esc(S.set.name)}</small></span><button class="btn alt" data-reroll="1">New name</button></div></div>
+    <section class="sub panel"><h3>Customise</h3><div class="set"${acct.name ? ` hidden` : ``}><div><span>Player name<small id="nmnow">${esc(S.set.name)}</small></span><button class="btn alt" data-reroll="1">New name</button></div></div>
     <h4>Banner</h4><div class="bans">${BANNERS.map((b, i) => l >= b[2] ? `<button data-set="banner" data-val="${i}" aria-pressed="${S.set.banner === i}"><i style="background:${b[1]}"></i>${b[0]}</button>` : `<div><i style="background:${b[1]}"></i>Level ${b[2]}</div>`).join('')}</div>
     <h4>Title</h4><div class="titles">${Object.entries(TITLES).map(([id, t]) => { const a = AWARDS.find(x => x.id === id); return !a || S.aw[id] ? `<button data-set="title" data-val="${id}" aria-pressed="${S.set.title === id}">${t}</button>` : `<div>${t}<small>${a.how}</small></div>`; }).join('')}</div></section></div>`;
   },
@@ -64,19 +65,21 @@ const V = {
     <div class="figs"><div><b>${Math.floor(today() / 60)}</b>minutes today</div><div><b>${total}</b>minutes in all</div><div><b>${streak()}</b>days in a row</div><div><b>${avg}</b>correct lately</div><div><b>${doneN(S)}/25</b>stages cleared</div></div>
     <section class="sub panel"><h3>Words a minute, last ${l.length || 20} rounds</h3>${l.length ? `<div class="chart">${l.map(x => `<span title="${x.acc}% correct">${x.wpm}<i style="height:${x.wpm / max * 80}%"></i></span>`).join('')}</div>` : '<p>Nothing to show until the first stage is played.</p>'}</section>
     <section class="sub panel"><h3>Keys missed most</h3>${bad.length ? bad.map(([k, r]) => `<div class="meter" style="max-width:none;margin-bottom:8px"><span>${esc(keyName(k))}: missed ${Math.round(r * 100)}% of the time</span><i><b style="width:${Math.max(2, r * 100)}%;background:var(--hot)"></b></i></div>`).join('') : '<p>No missed keys yet.</p>'}</section>
-    ${acctPanel()}<section class="sub panel"><h3>Settings</h3><div class="set">
+    <section class="sub panel"><h3>Settings</h3><div class="set">
     <div><span>Daily goal</span>${seg('goal', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']])}</div><div><span>Stage length</span>${seg('len', [[0, 'Short'], [1, 'Normal'], [2, 'Long']])}</div>
     <div><span>On-screen keyboard<small>Blank keys are a good next step once letters feel familiar.</small></span>${seg('help', [['full', 'Letters'], ['blank', 'Blank keys'], ['none', 'Hidden']])}</div><div><span>Sound</span>${seg('sound', [[true, 'On'], [false, 'Off']])}</div>
+    <div><span>Difficulty<small>In Easy, 15 right keys in a row win back a life in the campaign.</small></span>${seg('easy', [[false, 'Normal'], [true, 'Easy']])}</div>
     <div><span>Stages</span>${seg('all', [[false, 'Unlock in order'], [true, 'All open']])}</div>
-    <div><span>Where progress is saved<small>${acct.email ? `On this computer, and in the parent account above.` : `Only in this browser, on this computer.`} <a href="privacy.html">Privacy</a></small></span></div><div><span>Delete everything<small>${acct.email ? `Logs out and removes every player from this computer. The copies in the parent account stay there until you delete the account.` : `Removes every player on this computer, with their scores and awards. It can’t be undone.`}</small></span><button class="btn alt" id="wipe">Delete everything</button></div></div></section></div>`;
+    <div><span>Where progress is saved<small>${me() ? `On this computer, and in your account.` : `Only in this browser, on this computer.`} <a href="privacy.html">Privacy</a></small></span></div><div><span>Delete everything<small>${me() ? `Logs out and removes every player from this computer. The progress in the account stays there until you delete the account.` : `Removes every player on this computer, with their scores and awards. It can’t be undone.`}</small></span><button class="btn alt" id="wipe">Delete everything</button></div></div></section></div>`;
   }
 };
-const PAGEBG = { map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
-const paintWho = () => { $('#who').innerHTML = `<span>${esc(S.set.name || 'Player')}</span><small>${players.length > 1 ? 'Switch player' : 'Your profile'}</small>`; };
+const PAGEBG = { home: '#0d2027', about: '#0d2027', map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
+const paintWho = () => { paintAuth(); $('#who').innerHTML = `<span>${esc(acct.name || S.set.name || 'Player')}</span><small>${players.length > 1 ? 'Switch player' : me() ? 'Your profile' : 'Guest'}</small>`; };
 function swap(id) { if (id === cur) return; $('#toasts').textContent = ''; switchPlayer(id); show('map', true); if (!S.set.ready) welcome(); }
-$('#who').onclick = () => { show('profile', true); $('.players').scrollIntoView({ block: 'center' }); };
+$('#who').onclick = () => show('profile', true);
+$('#bar h1').onclick = () => show('home', true);
 function show(v, top) {
-  paintWho(); view = v; main.className = 'page'; main.innerHTML = V[v]() + '<footer class="foot"><a href="privacy.html">Privacy: no ads, no tracking</a></footer>'; applyWorld(); document.body.style.background = world() === 'lands' ? PAGEBG[v] : WORLDS[world()][1];
+  paintWho(); view = v; main.className = 'page'; main.innerHTML = V[v]() + '<footer class="foot"><button data-v="about">About</button><button data-v="grown">Parents</button><a href="privacy.html">Privacy</a></footer>'; applyWorld(); document.body.style.background = world() === 'lands' ? PAGEBG[v] : WORLDS[world()][1];
   document.querySelectorAll('#nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (top) scrollTo(0, 0);
   if (v === 'map' && !top) $('.node.now')?.scrollIntoView({ block: 'center' });
@@ -85,28 +88,30 @@ $('#nav').onclick = e => { const v = e.target.dataset.v; if (v) show(v, true); }
 main.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.v) return show(d.v, true);
-  if (d.tut) return tutorial();
+  if (d.tut) return ready(tutorial);
   if (d.player) return swap(d.player);
   if (d.gone) { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to remove'; return; } removePlayer(d.gone); return show('profile'); }
-  if (d.acct) return acctAct(d.acct, b);
+  if (d.acct) return d.acct === 'signup' || d.acct === 'login' ? acctBox(d.acct) : acctAct(d.acct, b);
   if (d.add) return swap(addPlayer());
   if (d.reroll) { setOpt('name', newName()); $('#nmnow').textContent = $('#pname').textContent = S.set.name; return paintWho(); }
-  if (d.stage) return startStage(STAGES[+d.stage]);
-  if (d.go) { const g = GAMES.find(g => g[0] === d.go); return g ? g[3]() : startStage({ ...STAGES[topStage()], boss: null, hero: null }, trickyLines(tricky(), topStage(), 5)); }
+  if (d.play) return ready(() => startStage(nextStage()));
+  if (d.stage) return ready(() => startStage(S.set.ready && unlocked(+d.stage) ? STAGES[+d.stage] : nextStage()));
+  if (d.go) { const g = GAMES.find(g => g[0] === d.go); return g ? ready(Object.assign(() => g[3](), { game: 1 })) : startStage({ ...STAGES[topStage()], boss: null, hero: null }, trickyLines(tricky(), topStage(), 5)); }
   if (d.set) { const v = d.val; setOpt(d.set, v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v); const y = scrollY; show(view); scrollTo(0, y); main.querySelector(`[data-set="${d.set}"][data-val="${v}"]`)?.focus({ preventScroll: true }); return; }
-  if (b.id === 'wipe') { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to delete'; return; } if (acct.email) return acctAct('out', b); eraseAll(); show('map', true); welcome(); }
+  if (b.id === 'wipe') { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to delete'; return; } if (me()) return acctAct('out', b, true); eraseAll(); show('home', true); }
 };
-function welcome() {
-  let who = 'striker', start = 0, name = S.set.name || newName();
+function welcome(then) {
+  let who = 'striker', start = 0, easy = S.set.easy, name = acct.name || S.set.name || newName();
   modal.innerHTML = `<div class="box" id="welcome" role="dialog" aria-modal="true" aria-label="Welcome"><h2>KeyBlitz 1.0</h2><p>Five bosses. Twenty locked heroes. Your keyboard is the only weapon.</p>
-  <div class="pick"><span>You are</span><b id="wn" aria-live="polite">${name}</b><button class="btn alt" id="again">Another name</button></div>
+  <div class="pick"><span>You are</span><b id="wn" aria-live="polite">${name}</b><button class="btn alt" id="again"${acct.name ? ` hidden` : ``}>Another name</button></div>
   <div class="cards" data-g="hero">${[...STARTERS, LEGENDS[0]].map((p, i) => `<button data-v="${p}" aria-pressed="${!i}">${hero(p)}${HEROES[p].n}</button>`).join('')}</div>
   <div class="opts" data-g="start"><button data-v="0" aria-pressed="true">I hunt for each key</button><button data-v="5" aria-pressed="false">I know the home row (ASDF JKL;)</button><button data-v="18" aria-pressed="false">I can type without looking</button></div>
-  <button class="btn" id="begin">Start</button><p id="wlog"${acct.on && !acct.email ? `` : ` hidden`}>Played on another computer? <button id="wl">Parent log in</button></p></div>`;
+  <div class="opts" data-g="easy"><button data-v="0" aria-pressed="true">Normal: 10 lives</button><button data-v="1" aria-pressed="false">Easy: win lives back for 15 right keys in a row</button></div>
+  <button class="btn" id="begin">Start</button><p id="wlog"${acct.on && !me() ? `` : ` hidden`}>Have an account? <button id="wl">Log in</button></p></div>`;
   modal.hidden = false;
-  modal.querySelectorAll('[data-g]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); g.dataset.g === 'hero' ? who = b.dataset.v : start = +b.dataset.v; });
+  modal.querySelectorAll('[data-g]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); g.dataset.g === 'hero' ? who = b.dataset.v : g.dataset.g === 'easy' ? easy = b.dataset.v === '1' : start = +b.dataset.v; });
   $('#wl').onclick = () => acctBox('login');
   $('#again').onclick = () => { $('#wn').textContent = name = newName(); };
-  $('#begin').onclick = () => { S.set = { ...S.set, name, hero: who, start, ready: true, t: Date.now() }; save(); modal.hidden = true; show('map', true); if (!start && !S.tut) tutorial(); };
+  $('#begin').onclick = () => { S.set = { ...S.set, name, hero: who, start, easy, ready: true, t: Date.now() }; save(); modal.hidden = true; if (!then) show('map', true); if (!then || !then.game) { if (!start && !S.tut) return tutorial(); } then?.(); };
 }
-lastLevel = level(); show('map', true); if (!S.set.ready) welcome(); startAcct();
+lastLevel = level(); show('home', true); startAcct();

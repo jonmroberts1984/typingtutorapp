@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { NetlifyDB } from '@netlify/database-dev'
 import pg from 'pg'
 import { makeApi, cleanup } from '../netlify/functions/lib/accounts.mts'
-import { FIRST, LAST, isName } from '../netlify/functions/lib/names.mjs'
+import { FIRST, LAST, isName, canon } from '../netlify/functions/lib/names.mjs'
 
 let db, pool, api, mail = [], query
 const O = 'https://game.example'
@@ -45,9 +45,9 @@ test('sign up needs an adult, a good password and the emailed code', async () =>
 test('log in needs the password and then the code', async () => {
   await join('two@b.co')
   const n = mail.length
-  assert.equal((await call('POST', 'login', { email: 'two@b.co', password: 'wrong wrong wrong' })).status, 401)
+  assert.equal((await call('POST', 'login', { user: 'two@b.co', password: 'wrong wrong wrong' })).status, 401)
   assert.equal(mail.length, n, 'a wrong password sends no code')
-  const l = await call('POST', 'login', { email: 'two@b.co', password: PASS })
+  const l = await call('POST', 'login', { user: 'two@b.co', password: PASS })
   assert.equal(l.cookie, undefined, 'the password alone does not log in')
   const good = lastCode(), bad = good === '000000' ? '111111' : '000000'
   assert.equal((await call('POST', 'code', { ticket: l.ticket, code: bad })).status, 400)
@@ -55,13 +55,13 @@ test('log in needs the password and then the code', async () => {
 })
 
 test('five wrong codes end the code', async () => {
-  const l = await call('POST', 'login', { email: 'two@b.co', password: PASS }), good = lastCode(), bad = good === '000000' ? '111111' : '000000'
+  const l = await call('POST', 'login', { user: 'two@b.co', password: PASS }), good = lastCode(), bad = good === '000000' ? '111111' : '000000'
   for (let i = 0; i < 5; i++) assert.equal((await call('POST', 'code', { ticket: l.ticket, code: bad })).status, 400)
   assert.equal((await call('POST', 'code', { ticket: l.ticket, code: good })).status, 400)
 })
 
 test('codes run out', async () => {
-  const l = await call('POST', 'login', { email: 'two@b.co', password: PASS })
+  const l = await call('POST', 'login', { user: 'two@b.co', password: PASS })
   await query(`UPDATE codes SET expires_at = now() - interval '1 second'`)
   assert.equal((await call('POST', 'code', { ticket: l.ticket, code: lastCode() })).status, 400)
 })
@@ -73,7 +73,7 @@ test('the page never says whether an address has an account', async () => {
   assert.deepEqual(Object.keys(known).sort(), Object.keys(fresh).sort()); assert.equal(known.status, fresh.status)
   const n = mail.length, f = await call('POST', 'forgot', { email: 'nobody@b.co' })
   assert.equal(f.status, 200); assert.ok(f.ticket); assert.equal(mail.length, n)
-  const a = await call('POST', 'login', { email: 'nobody@b.co', password: PASS }), b = await call('POST', 'login', { email: 'two@b.co', password: 'no no no no' })
+  const a = await call('POST', 'login', { user: 'nobody@b.co', password: PASS }), b = await call('POST', 'login', { user: 'two@b.co', password: 'no no no no' })
   assert.equal(a.error, b.error)
 })
 
@@ -83,8 +83,8 @@ test('a new password logs every device out', async () => {
   const r = await call('POST', 'code', { ticket: f.ticket, code: lastCode(), password: 'another good phrase' })
   assert.equal(r.status, 200, 'a weak password did not use up the code')
   assert.equal((await call('GET', 'me', null, { cookie: old.cookie })).email, null)
-  assert.equal((await call('POST', 'login', { email: 'reset@b.co', password: PASS })).status, 401)
-  assert.equal((await call('POST', 'login', { email: 'reset@b.co', password: 'another good phrase' })).status, 200)
+  assert.equal((await call('POST', 'login', { user: 'reset@b.co', password: PASS })).status, 401)
+  assert.equal((await call('POST', 'login', { user: 'reset@b.co', password: 'another good phrase' })).status, 200)
 })
 
 test('players sync, stale changes are refused, and accounts stay apart', async () => {
@@ -119,7 +119,7 @@ test('other sites cannot post, and guessing is slowed', async () => {
   assert.equal((await call('POST', 'login', {}, { headers: { origin: 'https://evil.example' } })).status, 403)
   assert.equal((await call('POST', 'login', {}, { headers: { 'content-type': 'text/plain' } })).status, 403)
   assert.equal((await call('GET', 'login')).status, 404); assert.equal((await call('GET', 'constructor')).status, 404)
-  let last; for (let i = 0; i < 13; i++) last = await call('POST', 'login', { email: 'victim@b.co', password: 'guess guess ' + i })
+  let last; for (let i = 0; i < 13; i++) last = await call('POST', 'login', { user: 'victim@b.co', password: 'guess guess ' + i })
   assert.equal(last.status, 429)
 })
 
@@ -128,32 +128,50 @@ test('nothing readable is kept: no codes, passwords or addresses in counters', a
   assert.ok(!rows.includes('@') && !rows.includes(PASS) && !/"\d{6}"/.test(rows))
 })
 
-test('without email: a password logs in, and a recovery code sets a new one', async () => {
-  const withMail = api; api = makeApi({ query, send: null }); const n = mail.length
+test('players sign up with a made-up username, and nothing else', async () => {
+  const withMail = api, n = mail.length, NEW = 'another good phrase'
+  for (const send of [null, async () => { throw new Error('no email may be sent') }]) {
+    api = makeApi({ query, send }); const [name, other] = send ? ['Clever Raider 4321', 'Clever Raider 44'] : ['Turbo Falcon 27', 'Swift Ninja 31']
+    try {
+      assert.equal((await call('GET', 'ready')).ready, true)
+      const { names } = await call('GET', 'names'); assert.equal(names.length, 4); assert.ok(names.every(isName))
+      for (const bad of ['Jane Smith 12', 'jane@b.co', 'Turbo Falcon', 'Turbo Falcon 5', 'Turbo Falcon 27x', '', null, {}]) assert.equal((await call('POST', 'signup', { name: bad, password: PASS })).status, 400, String(bad))
+      for (const bad of ['short', 'password1', '88888888', name.replaceAll(' ', '')]) assert.equal((await call('POST', 'signup', { name, password: bad })).status, 400, bad)
+      const s = await call('POST', 'signup', { name, password: PASS, email: 'sneaky@b.co' })
+      assert.equal(s.status, 200); assert.equal(s.name, name); assert.match(s.recovery, /^([A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$/)
+      const me = await call('GET', 'me', null, { cookie: s.cookie }); assert.equal(me.name, name); assert.equal(me.email, null)
+      assert.equal((await query('SELECT email FROM accounts WHERE name = $1', [name]))[0].email, null)
+      assert.equal((await call('POST', 'signup', { name: name.toUpperCase(), password: NEW })).status, 409)
+      assert.equal((await call('POST', 'login', { user: name, password: NEW })).status, 401)
+      const l = await call('POST', 'login', { user: ' ' + name.toLowerCase().replaceAll(' ', ''), password: PASS }); assert.ok(l.cookie); assert.equal(l.name, name); assert.equal(l.recovery, undefined)
+      assert.equal((await call('POST', 'login', { user: 'Jane Smith', password: PASS })).error, (await call('POST', 'login', { user: other, password: PASS })).error)
+      for (const recovery of ['AAAA-AAAA-AAAA-AAAA', '', undefined]) assert.equal((await call('POST', 'recover', { user: name, recovery, password: NEW })).status, 400)
+      const r = await call('POST', 'recover', { user: name, recovery: s.recovery.toLowerCase().replaceAll('-', ' '), password: NEW })
+      assert.ok(r.cookie); assert.notEqual(r.recovery, s.recovery); assert.equal((await call('GET', 'me', null, { cookie: l.cookie })).name, null, 'other devices are logged out')
+      assert.equal((await call('POST', 'recover', { user: name, recovery: s.recovery, password: 'a third good phrase' })).status, 400, 'a recovery code works once')
+      assert.equal((await call('POST', 'login', { user: name, password: PASS })).status, 401)
+      assert.equal((await call('POST', 'newcode', { password: 'wrong wrong' }, { cookie: r.cookie })).status, 400)
+      const c = await call('POST', 'newcode', { password: NEW }, { cookie: r.cookie }); assert.ok(c.recovery)
+      assert.equal((await call('POST', 'recover', { user: name, recovery: r.recovery, password: 'a third good phrase' })).status, 400)
+      assert.ok(!JSON.stringify(await query('SELECT * FROM accounts')).includes(c.recovery))
+      const d = await call('GET', 'data', null, { cookie: r.cookie }); assert.equal(d.username, name); assert.equal(d.email, null)
+      assert.equal((await call('POST', 'delete', { password: NEW }, { cookie: r.cookie })).status, 200); assert.equal((await call('GET', 'me', null, { cookie: r.cookie })).name, null)
+      let last; for (let i = 0; i < 13; i++) last = await call('POST', 'recover', { user: other, recovery: 'x' + i, password: PASS }); assert.equal(last.status, 429)
+    } finally { api = withMail }
+  }
+  assert.equal(mail.length, n)
+})
+
+test('parent accounts: closed to new ones without email, but old ones still open', async () => {
+  await join('early@b.co'); const withMail = api; api = makeApi({ query, send: null })
   try {
-    assert.deepEqual((await call('GET', 'me')).codes, false); assert.equal((await call('GET', 'ready')).ready, true)
-    assert.equal((await call('POST', 'signup', { email: 'plain@b.co', password: PASS })).status, 400, 'still for adults only')
-    const s = await call('POST', 'signup', { email: 'plain@b.co', password: PASS, adult: true })
-    assert.match(s.recovery, /^([A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$/); assert.equal((await call('GET', 'me', null, { cookie: s.cookie })).email, 'plain@b.co')
-    assert.equal((await call('POST', 'signup', { email: 'plain@b.co', password: 'someone else entirely', adult: true })).status, 409)
-    const bad = await call('POST', 'login', { email: 'plain@b.co', password: 'someone else entirely' }); assert.equal(bad.status, 401); assert.ok(!bad.cookie)
-    const l = await call('POST', 'login', { email: 'plain@b.co', password: PASS }); assert.ok(l.cookie); assert.equal(l.recovery, undefined)
-    assert.equal((await call('POST', 'recover', { email: 'plain@b.co', recovery: 'AAAA-AAAA-AAAA-AAAA', password: 'another good phrase' })).status, 400)
-    assert.equal((await call('POST', 'recover', { email: 'plain@b.co', recovery: '', password: 'another good phrase' })).status, 400)
-    assert.equal((await call('POST', 'recover', { email: 'two@b.co', recovery: '', password: 'another good phrase' })).status, 400, 'an account with no recovery code cannot be opened')
-    const r = await call('POST', 'recover', { email: 'plain@b.co', recovery: s.recovery.toLowerCase().replaceAll('-', ' '), password: 'another good phrase' })
-    assert.ok(r.cookie); assert.notEqual(r.recovery, s.recovery); assert.equal((await call('GET', 'me', null, { cookie: l.cookie })).email, null, 'other devices are logged out')
-    assert.equal((await call('POST', 'recover', { email: 'plain@b.co', recovery: s.recovery, password: 'a third good phrase' })).status, 400, 'a recovery code works once')
-    assert.equal((await call('POST', 'login', { email: 'plain@b.co', password: PASS })).status, 401)
-    assert.equal((await call('POST', 'newcode', { password: 'wrong wrong' }, { cookie: r.cookie })).status, 400)
-    const c = await call('POST', 'newcode', { password: 'another good phrase' }, { cookie: r.cookie }); assert.ok(c.recovery)
-    assert.equal((await call('POST', 'recover', { email: 'plain@b.co', recovery: r.recovery, password: 'a third good phrase' })).status, 400)
-    for (const p of ['forgot', 'code']) assert.equal((await call('POST', p, { email: 'plain@b.co' })).status, 404)
-    assert.equal(mail.length, n); assert.ok(!JSON.stringify(await query('SELECT * FROM accounts')).includes(c.recovery))
-    let last; for (let i = 0; i < 13; i++) last = await call('POST', 'recover', { email: 'guess@b.co', recovery: 'x' + i, password: PASS }); assert.equal(last.status, 429)
+    assert.equal((await call('POST', 'signup', { email: 'new2@b.co', password: PASS, adult: true })).status, 404)
+    for (const p of ['forgot', 'code']) assert.equal((await call('POST', p, { email: 'early@b.co' })).status, 404)
+    const l = await call('POST', 'login', { user: 'early@b.co', password: PASS }); assert.ok(l.cookie); assert.equal(l.email, 'early@b.co')
+    assert.equal((await call('POST', 'recover', { user: 'early@b.co', recovery: '', password: PASS })).status, 400, 'an account with no recovery code cannot be opened')
   } finally { api = withMail }
-  assert.equal((await call('POST', 'recover', { email: 'plain@b.co', recovery: 'x', password: PASS })).status, 404, 'no way round the emailed code once it is on')
-  assert.ok((await call('POST', 'login', { email: 'plain@b.co', password: 'another good phrase' })).ticket, 'the same account then needs a code')
+  assert.ok((await call('POST', 'login', { user: 'early@b.co', password: PASS })).ticket, 'with email on, it needs a code')
+  assert.equal((await call('POST', 'recover', { user: 'early@b.co', recovery: 'x', password: PASS })).status, 404, 'no way round the code')
 })
 
 test('a year without use removes the account', async () => {
@@ -163,5 +181,6 @@ test('a year without use removes the account', async () => {
 
 test('the server and the game use the same names', () => {
   const s = readFileSync('site/js/store.js', 'utf8')
-  assert.ok(s.includes(`'${FIRST.join(' ')}'`) && s.includes(`'${LAST.join(' ')}'`)); assert.ok(isName('Turbo Falcon 27') && !isName('Jane Smith 12'))
+  assert.ok(s.includes(`'${FIRST.join(' ')}'`) && s.includes(`'${LAST.join(' ')}'`)); assert.equal(canon('TURBO falcon-27'), 'Turbo Falcon 27'); for (const a of FIRST) for (const b of LAST) assert.equal(canon(`${a}${b}99`.toLowerCase()), `${a} ${b} 99`)
+  assert.ok(isName('Turbo Falcon 27') && !isName('Jane Smith 12'))
 })
