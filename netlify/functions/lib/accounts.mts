@@ -5,7 +5,7 @@ import { isName } from './names.mjs'
 type Row = Record<string, any>
 export type Deps = {
   query: (text: string, values?: unknown[]) => Promise<Row[]>
-  send: ((to: string, subject: string, text: string) => Promise<void>) | null // null until email is set up: accounts stay off
+  send: ((to: string, subject: string, text: string) => Promise<void>) | null // null until email is set up: then a password logs in on its own, and a recovery code replaces emailed resets
   secure?: boolean
 }
 
@@ -13,6 +13,7 @@ const DAY = 86400
 const SESSION_DAYS = 60
 const CODE_MINUTES = 10
 const MAX_TRIES = 5
+const SIGNUPS_A_DAY = 500
 const EMAILS_A_DAY = 90 // the free email plan allows 100
 const MAX_PLAYERS = 24
 const MAX_SAVE = 60_000
@@ -23,6 +24,10 @@ class Stop extends Error {
 }
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('base64url')
+// 16 characters without look-alikes: 80 random bits, so a plain hash is enough
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const newRecovery = () => Array.from({ length: 16 }, (_, i) => (i && i % 4 === 0 ? '-' : '') + ABC[randomInt(32)]).join('')
+const recoveryHash = (x: unknown) => sha('recovery:' + String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''))
 const COMMON = ['password', '12345678', 'qwertyui', 'iloveyou', 'keyblitz', '11111111', 'letmein', 'abc12345']
 
 const derive = (pass: string, salt: Buffer) => new Promise<Buffer>((ok, no) =>
@@ -109,14 +114,26 @@ export function makeApi({ query, send, secure = true }: Deps) {
 
   const routes: Record<string, (req: Request, body: Row, ip: string) => Promise<[unknown, string?]>> = {
     async 'GET me'(req) {
-      if (!send) return [{ on: false }]
       const a = await who(req)
-      return [{ on: true, email: a?.email ?? null }]
+      return [{ on: true, codes: !!send, email: a?.email ?? null }]
+    },
+    // for checking a new deploy: says whether the database answers
+    async 'GET ready'(_, __, ip) {
+      await limit('ready:' + ip, 30, 3600)
+      await query('SELECT recovery FROM accounts LIMIT 1')
+      return [{ ready: true }]
     },
     async 'POST signup'(_, b, ip) {
       await limit('signup:' + ip, 10, 3600)
       const email = emailOf(b.email), pass = passOf(b.password, email)
       if (b.adult !== true) throw new Stop(400, 'Accounts are for parents and guardians. Please tick the box.')
+      if (!send) {
+        await limit('signup-all', SIGNUPS_A_DAY, DAY, 'Sign-up is busy today. Please try again tomorrow. Playing without an account still works.')
+        const recovery = newRecovery()
+        const [a] = await query('INSERT INTO accounts (email, pass, adult_at, recovery) VALUES ($1, $2, now(), $3) ON CONFLICT (email) DO NOTHING RETURNING id, email', [email, await hashPass(pass), recoveryHash(recovery)])
+        if (!a) throw new Stop(409, 'There’s already an account with that email. Log in instead.')
+        return [{ email: a.email, recovery }, await open(a.id)]
+      }
       const hash = await hashPass(pass), [old] = await query('SELECT id FROM accounts WHERE email = $1', [email])
       // the page can't tell a known address from a new one; only the email says so
       return [await start('signup', email, hash, !old, 'Someone tried to make a KeyBlitz account with this email address, but you already have one. Log in instead, or use "Forgot password" on the log in page.\n\nIf this wasn\'t you, you can ignore this email.')]
@@ -127,14 +144,37 @@ export function makeApi({ query, send, secure = true }: Deps) {
       await limit('login:' + email, 12, 3600)
       const [a] = await query('SELECT id, pass FROM accounts WHERE email = $1', [email])
       if (!(await checkPass(String(b.password ?? '').slice(0, 200), a?.pass ?? NOBODY)) || !a) throw new Stop(401, 'That email and password don’t match.')
-      return [await start('login', email, null, true)]
+      if (send) return [await start('login', email, null, true)]
+      await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
+      return [{ email }, await open(a.id)]
+    },
+    // forgot the password, without email: the recovery code sets a new one, and is swapped for a new code
+    async 'POST recover'(_, b, ip) {
+      if (send) throw new Stop(404, 'Not found.')
+      await limit('recover:' + ip, 20, 3600)
+      const email = emailOf(b.email)
+      await limit('recover:' + email, 12, 3600)
+      const pass = await hashPass(passOf(b.password, email)), recovery = newRecovery()
+      const [a] = await query('UPDATE accounts SET pass = $3, recovery = $4, seen_at = now() WHERE email = $1 AND recovery = $2 RETURNING id', [email, recoveryHash(b.recovery), pass, recoveryHash(recovery)])
+      if (!a) throw new Stop(400, 'That email and recovery code don’t match.')
+      await query('DELETE FROM sessions WHERE account_id = $1', [a.id])
+      return [{ email, recovery }, await open(a.id)]
+    },
+    async 'POST newcode'(req, b) {
+      const a = await need(req), recovery = newRecovery()
+      await limit('newcode:' + a.id, 10, 3600)
+      if (!(await checkPass(String(b.password ?? '').slice(0, 200), a.pass))) throw new Stop(400, 'That password isn’t right.')
+      await query('UPDATE accounts SET recovery = $2 WHERE id = $1', [a.id, recoveryHash(recovery)])
+      return [{ email: a.email, recovery }]
     },
     async 'POST forgot'(_, b, ip) {
+      if (!send) throw new Stop(404, 'Not found.')
       await limit('forgot:' + ip, 10, 3600)
       const email = emailOf(b.email), [a] = await query('SELECT id FROM accounts WHERE email = $1', [email])
       return [await start('reset', email, null, !!a)]
     },
     async 'POST code'(_, b, ip) {
+      if (!send) throw new Stop(404, 'Not found.')
       await limit('code:' + ip, 60, 3600)
       const ticket = String(b.ticket ?? ''), code = String(b.code ?? '').replace(/\D/g, '')
       const wrong = new Stop(400, 'That code isn’t right, or it has run out. Check the newest email.')
@@ -152,7 +192,7 @@ export function makeApi({ query, send, secure = true }: Deps) {
       if (c.purpose === 'signup') {
         [a] = await query('INSERT INTO accounts (email, pass, adult_at) VALUES ($1, $2, now()) ON CONFLICT (email) DO NOTHING RETURNING id, email', [c.email, c.pass])
       } else if (c.purpose === 'reset') {
-        [a] = await query('UPDATE accounts SET pass = $2, seen_at = now() WHERE email = $1 RETURNING id, email', [c.email, next])
+        [a] = await query('UPDATE accounts SET pass = $2, recovery = NULL, seen_at = now() WHERE email = $1 RETURNING id, email', [c.email, next])
         if (a) await query('DELETE FROM sessions WHERE account_id = $1', [a.id])
       } else [a] = await query('UPDATE accounts SET seen_at = now() WHERE email = $1 RETURNING id, email', [c.email])
       if (!a) throw wrong
@@ -175,6 +215,11 @@ export function makeApi({ query, send, secure = true }: Deps) {
       const a = await need(req)
       await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
       return [{ players: await players(a.id) }]
+    },
+    // everything kept about this account, for the parent to look at. Passwords and codes are only kept scrambled, so they're left out
+    async 'GET data'(req) {
+      const a = await need(req), [r] = await query('SELECT email, created_at, adult_at, seen_at FROM accounts WHERE id = $1', [a.id])
+      return [{ email: r.email, made: r.created_at, agreed: r.adult_at, lastUsed: r.seen_at, players: (await players(a.id)).filter(p => p.data) }]
     },
     // each change names the version it was made from. A stale one is skipped, and the answer shows the current copy
     async 'POST players'(req, b) {
@@ -202,7 +247,6 @@ export function makeApi({ query, send, secure = true }: Deps) {
     try {
       const url = new URL(req.url), name = url.pathname.replace(/^\/api\//, ''), route = Object.hasOwn(routes, `${req.method} ${name}`) && routes[`${req.method} ${name}`]
       if (!route) return say(404, { error: 'Not found.' })
-      if (!send && name !== 'me') return say(503, { error: 'Accounts aren’t switched on yet.' })
       let body: Row = {}
       if (req.method === 'POST') {
         // only our own pages may post

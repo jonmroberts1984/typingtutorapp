@@ -21,12 +21,16 @@ Netlify serves the `site` folder (see `netlify.toml`).
 
 ## Parent accounts
 
-Netlify Functions in `netlify/functions/`, with a Netlify Database (`netlify/database/migrations/`). Logging in takes a password and a 6-digit code sent by email through [Resend](https://resend.com). Accounts stay hidden until both of these are set in Netlify, under Project configuration > Environment variables:
+Netlify Functions in `netlify/functions/`, with a Netlify Database (`netlify/database/migrations/`). Parents log in with an email and password. The site sends no email, so a one-time recovery code, shown at sign-up, is the way back in after a forgotten password.
+
+Codes by email are built but off. To make every login also need a 6-digit code sent through [Resend](https://resend.com), set both of these in Netlify, under Project configuration > Environment variables, and deploy again:
 
 - `RESEND_API_KEY`: a Resend key with sending access only
 - `EMAIL_FROM`: the sender, on a domain verified in Resend, such as `KeyBlitz <codes@example.com>`
 
-Never put the key in this repository. To try accounts on your own computer (codes are printed, not emailed):
+Before switching them on, update `site/privacy.html` (it says no email is sent), and give parents a way to correct a mistyped address, or they'll be locked out.
+
+Never put the key in this repository. To try accounts on your own computer (codes are printed, not emailed; add `NO_EMAIL=1` in front for the way it runs now):
 
     npm install
     node --experimental-strip-types test/serve.mjs
