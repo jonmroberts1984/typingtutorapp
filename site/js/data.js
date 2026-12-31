@@ -107,6 +107,9 @@ const AWARDS = [
   ['day3', 'Back again', 'Practise 3 days in a row', 'sun', 0, s => [s.bestStreak, 3]],
   ['day7', 'Full week', 'Practise 7 days in a row', 'sun', 1, s => [s.bestStreak, 7]],
   ['day21', 'No days off', 'Practise 21 days in a row', 'sun', 2, s => [s.bestStreak, 21]],
+  ['daily1', 'Challenge accepted', 'Finish a daily challenge', 'flame', 0, s => [doneDays(s).length, 1]],
+  ['daily7', 'Daily hero', 'Finish the daily challenge 7 days in a row', 'flame', 1, s => [bestDaily(s), 7]],
+  ['daily30', 'Unbreakable', 'Finish the daily challenge 30 days in a row', 'flame', 2, s => [bestDaily(s), 30]],
   ['keys1k', 'Key masher', 'Type 1,000 correct keys', 'key', 0, s => [keysHit(s), 1000]],
   ['keys10k', 'Machine', 'Type 10,000 correct keys', 'key', 2, s => [keysHit(s), 10000]]
 ].map(([id, name, how, icon, tier, c]) => ({ id, name, how, icon, tier, c }));
@@ -145,7 +148,7 @@ const gameRanks = s => Object.keys(LADDERS).map(id => ({ id, name: LADDERS[id][0
 const earnedRank = s => { const top = gameRanks(s).slice(0, 5).map(g => rankStep(g.real)), sum = top.reduce((a, b) => a + b, 0); return stepRank(sum ? Math.max(1, Math.floor(sum / 5)) : 0); };
 const overallRank = earnedRank;
 // title id = the award that unlocks it
-const TITLES = { rookie: 'Rookie', first: 'Player One', perfect: 'Perfectionist', stars40: 'Star Chaser', stars75: 'Flawless', boss1: 'Ooze Slayer', boss2: 'Lumberjack', boss3: 'Tomb Breaker', boss4: 'Icebreaker', boss5: 'Dragon Slayer', combo75: 'Hot Hands', combo200: 'Unstoppable', wpm20: 'Sprinter', wpm35: 'Lightning Hands', goal: 'Match Winner', wins10: 'League Leader', hard: 'Giant Killer', wave4: 'Gatekeeper', wave8: 'The Wall', pets20: 'Hall of Famer', arcade5: 'Button Masher', arcade15: 'Arcade Legend', day7: 'All Week Warrior', day21: 'No Days Off', keys10k: 'The Machine' };
+const TITLES = { rookie: 'Rookie', first: 'Player One', perfect: 'Perfectionist', stars40: 'Star Chaser', stars75: 'Flawless', boss1: 'Ooze Slayer', boss2: 'Lumberjack', boss3: 'Tomb Breaker', boss4: 'Icebreaker', boss5: 'Dragon Slayer', combo75: 'Hot Hands', combo200: 'Unstoppable', wpm20: 'Sprinter', wpm35: 'Lightning Hands', goal: 'Match Winner', wins10: 'League Leader', hard: 'Giant Killer', wave4: 'Gatekeeper', wave8: 'The Wall', pets20: 'Hall of Famer', arcade5: 'Button Masher', arcade15: 'Arcade Legend', day7: 'All Week Warrior', day21: 'No Days Off', daily7: 'Daily Hero', daily30: 'Unbreakable', keys10k: 'The Machine' };
 const BANNERS = [
   ['Dusk', 'linear-gradient(115deg,#1c3a52 0 38%,#a14f55 38% 58%,#f08a5d 58% 76%,#ffd9a0 76%)', 1], ['Pitch', 'repeating-linear-gradient(90deg,#1f7a4d 0 70px,#268a58 70px 140px)', 2], ['Glacier', 'linear-gradient(60deg,#1d5877 0 30%,#2f7fa6 30% 52%,#5fa9c4 52% 74%,#bfe8f7 74%)', 3],
   ['Checkers', 'repeating-conic-gradient(#e9eff1 0 25%,#1a262c 0 50%) 0 0/72px 72px', 5], ['Ember', 'linear-gradient(120deg,#2b0c14 0 34%,#7a1a24 34% 54%,#d9422c 54% 74%,#ffb03a 74%)', 7], ['Hazard', 'repeating-linear-gradient(135deg,#22292f 0 44px,#ffc62e 44px 88px)', 10], ['Trophy gold', 'linear-gradient(110deg,#8a5a06 0 26%,#c98a06 26% 48%,#ffc62e 48% 72%,#fff0b0 72%)', 14]

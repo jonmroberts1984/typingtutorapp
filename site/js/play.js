@@ -42,13 +42,13 @@ let game = null; // the thing receiving keys: {key(ch), stop(), pause(bool)}
 class Tally {
   constructor() { this.hit = this.miss = this.ms = this.combo = 0; this.last = 0; this.bad = {}; }
   tick() { const n = performance.now(); if (this.last) { const d = Math.min(n - this.last, 5000); this.ms += d; const k = dayKey(); S.days[k] = Math.round(((S.days[k] || 0) + d / 1000) * 10) / 10; } this.last = n; }
-  good(c) { this.tick(); this.hit++; this.combo++; S.combo = Math.max(S.combo, this.combo); S.xp++; const k = c.toLowerCase(), v = S.keys[k] || (S.keys[k] = [0, 0]); v[0]++; sound('key'); }
+  good(c) { this.tick(); this.hit++; this.combo++; S.combo = Math.max(S.combo, this.combo); S.xp++; const k = c.toLowerCase(), v = S.keys[k] || (S.keys[k] = [0, 0]); v[0]++; dailyKeys(1, this.combo); sound('key'); }
   wrong(c) { this.tick(); this.miss++; this.combo = 0; const k = c.toLowerCase(), v = S.keys[k] || (S.keys[k] = [0, 0]); v[1]++; this.bad[k] = (this.bad[k] || 0) + 1; sound('miss'); }
   get acc() { const n = this.hit + this.miss; return n ? Math.floor(this.hit / n * 100) : 100; }
   get wpm() { return this.ms > 1500 ? Math.round((this.hit - 1) / 5 / (this.ms / 60000)) : 0; }
 }
-const record = (id, t) => { if (t.hit > 9 && !tapped) S.log = [...S.log, { t: Date.now(), id, wpm: t.wpm, acc: t.acc }].slice(-60); };
-const score = (g, s) => { if (tapped) g = 'tap-' + g; const old = best(S, g); if (s > 0) S.hi[g] = topFive([...(S.hi[g] || []), { t: Date.now(), s }]); if (tapped) return s > old; const a = rankOf(g, old), b = rankOf(g, Math.max(old, s)); if (rankStep(b) > rankStep(a)) toast(emblem(b), a.t < 0 ? 'Ranked' : 'Rank up', `${LADDERS[g][0]}: ${b.name}`); return s > old; };
+const record = (id, t) => { chartRound(id, t); if (t.hit > 9) dailyRound(t.acc); if (t.hit > 9 && !tapped) S.log = [...S.log, { t: Date.now(), id, wpm: t.wpm, acc: t.acc }].slice(-60); };
+const score = (g, s) => { dailyScore(g, s); if (tapped) g = 'tap-' + g; const old = best(S, g); if (s > 0) S.hi[g] = topFive([...(S.hi[g] || []), { t: Date.now(), s }]); if (tapped) return s > old; const a = rankOf(g, old), b = rankOf(g, Math.max(old, s)); if (rankStep(b) > rankStep(a)) toast(emblem(b), a.t < 0 ? 'Ranked' : 'Rank up', `${LADDERS[g][0]}: ${b.name}`); return s > old; };
 
 let paused = false;
 addEventListener('keydown', e => {
@@ -145,7 +145,7 @@ function startStage(st, custom) {
   }
 }
 function result({ glow, pic, title, stars, note, figs, go, alt }) {
-  modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="Result"><div class="hero" style="--r:${glow || 'transparent'}">${pic}</div><h2>${esc(title)}</h2>${stars == null ? '' : starRow(stars, 'big')}<dl>${figs.map(f => `<div><dd>${esc(f[0])}</dd><dt>${esc(f[1])}</dt></div>`).join('')}</dl><p>${esc(note)}</p><div class="row">${go ? `<button class="btn" id="go">${go[0]}</button>` : ''}${alt ? `<button class="btn alt" id="alt">${alt[0]}</button>` : ''}<button class="btn ${go ? 'alt' : ''}" id="home">${go ? 'Back' : view === 'map' ? 'Back to map' : view === 'arcade' ? 'Back to arcade' : 'Back'}</button></div></div>`;
+  modal.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="Result"><div class="hero" style="--r:${glow || 'transparent'}">${pic}</div><h2>${esc(title)}</h2>${stars == null ? '' : starRow(stars, 'big')}<dl>${figs.map(f => `<div><dd>${esc(f[0])}</dd><dt>${esc(f[1])}</dt></div>`).join('')}</dl><p>${esc(note)}</p><p class="dline">${dailyLine()}</p><div class="row">${go ? `<button class="btn" id="go">${go[0]}</button>` : ''}${alt ? `<button class="btn alt" id="alt">${alt[0]}</button>` : ''}<button class="btn ${go ? 'alt' : ''}" id="home">${go ? 'Back' : view === 'map' ? 'Back to map' : view === 'arcade' ? 'Back to arcade' : 'Back'}</button></div></div>`;
   modal.hidden = false; if (go) $('#go').onclick = go[1]; if (alt) $('#alt').onclick = alt[1]; $('#home').onclick = leave;
   setTimeout(() => !modal.hidden && $(go ? '#go' : '#home')?.focus(), 900); // late, so leftover typing doesn't press it
 }

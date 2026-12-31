@@ -40,7 +40,7 @@ function thumbLesson(i) {
     if (busy) return; const v = straight(box.value), slip = paint(v);
     if (slip && !l.fix && v.length > was.length && same(was) === was.length) { slips++; sound('miss'); } else sound('key');
     was = v; if (v.trimEnd() !== want) return;
-    n++; sound('word'); if (n < l.say.length) { busy = true; return setTimeout(() => { busy = false; if (document.contains(box)) next(); }, 350); }
+    n++; if (!l.fix) dailyKeys(want.length, slip ? 0 : want.length); sound('word'); if (n < l.say.length) { busy = true; return setTimeout(() => { busy = false; if (document.contains(box)) next(); }, 350); }
     const stars = slips < 2 ? 3 : slips < 6 ? 2 : 1, first = !S.ios[l.id]; S.ios[l.id] = Math.max(S.ios[l.id] || 0, stars); if (first) S.xp += 20; box.blur(); finish(); award(); sound('win'); confetti();
     result({ pic: hero(S.set.hero), title: 'Lesson done!', stars, figs: l.fix ? [[l.say.length, 'fixed']] : [[slips, slips === 1 ? 'slip' : 'slips']], note: thumbsDone() === THUMBS.length ? `You’ve finished every ${device} lesson!` : 'Good typing. Ready for more?', go: THUMBS[i + 1] ? ['Next lesson', () => thumbLesson(i + 1)] : null, alt: ['Play again', () => thumbLesson(i)] });
   };

@@ -52,6 +52,7 @@ The rules live in `netlify/functions/lib/admin.mts`, which checks the role in th
 - `site/js/art.js`: characters and pictures
 - `site/js/store.js`: names, players and saved progress
 - `site/js/home.js`: the front page and the About page
+- `site/js/daily.js`: the daily challenge, and the charts of speed and accuracy
 - `site/js/touch.js`: keys to tap on touch screens. Tapped scores are kept apart from ranks
 - `site/js/thumbs.js`: iPhone and iPad keyboard lessons. They are the only course on those devices; the campaign shows on everything else
 - `site/js/account.js`: sign up, log in and syncing

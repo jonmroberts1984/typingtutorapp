@@ -1,7 +1,7 @@
 // Progress. It stays in this browser, unless someone logs in: then js/account.js also keeps a copy in their account.
 const LS = 'keyblitz-1', PK = 'keyblitz-1:players', CK = 'keyblitz-1:current';
-const blank = () => ({ set: { t: 0, name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', easy: false, rival: 0, ready: false },
-  st: {}, keys: {}, days: {}, hi: {}, aw: {}, ios: {}, log: [], xp: 0, combo: 0, wins: 0, hardWin: 0, wave: 0, bestStreak: 0, matches: 0, goals: 0, supers: 0, slimes: 0, tut: 0 });
+const blank = () => ({ set: { t: 0, name: '', hero: 'striker', paint: 0, goal: 10, len: 1, help: 'full', sound: true, all: false, title: 'rookie', bg: 'arena', banner: 0, start: 0, letters: 'learned', easy: false, chart: 'd', rival: 0, ready: false },
+  st: {}, keys: {}, days: {}, hi: {}, aw: {}, ios: {}, daily: {}, hist: {}, log: [], xp: 0, combo: 0, wins: 0, hardWin: 0, wave: 0, bestStreak: 0, matches: 0, goals: 0, supers: 0, slimes: 0, tut: 0 });
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 function tidy(x) { const b = blank(); if (!isObj(x)) return b; for (const k in b) if (typeof x[k] === typeof b[k] && Array.isArray(x[k]) === Array.isArray(b[k])) b[k] = k === 'set' ? { ...b.set, ...x.set } : x[k]; if (!HEROES[b.set.hero]) b.set.hero = 'striker'; if (!okName(b.set.name)) b.set.name = ''; return structuredClone(b); }
 const topFive = l => { const s = {}; return l.filter(x => !s[x.t] && (s[x.t] = 1)).sort((a, b) => b.s - a.s || a.t - b.t).slice(0, 5); };
@@ -14,6 +14,8 @@ function merge(a, b) {
   for (const k in b.aw) o.aw[k] = Math.min(o.aw[k] || Infinity, b.aw[k]);
   for (const k in b.ios) o.ios[k] = Math.max(o.ios[k] || 0, b.ios[k]);
   for (const k in b.hi) o.hi[k] = topFive([...(o.hi[k] || []), ...b.hi[k]]);
+  for (const k in b.daily) { const x = o.daily[k], y = b.daily[k]; if (!x) o.daily[k] = y; else if (x.p && y.p && x.g === y.g) o.daily[k] = { ...x, p: x.p.map((v, i) => Math.max(v, y.p[i])), n: Math.max(x.n, y.n), ...(x.x || y.x ? { x: 1 } : {}) }; else if (y.x) o.daily[k] = { ...x, x: 1 }; }
+  for (const k in b.hist) if (!o.hist[k] || b.hist[k][0] > o.hist[k][0]) o.hist[k] = b.hist[k];
   const seen = {}; o.log = [...a.log, ...b.log].filter(x => !seen[x.t] && (seen[x.t] = 1)).sort((x, y) => x.t - y.t).slice(-60);
   for (const k of ['xp', 'combo', 'wins', 'hardWin', 'wave', 'bestStreak', 'matches', 'goals', 'supers', 'slimes', 'tut']) o[k] = Math.max(a[k], b[k]);
   return o;
@@ -53,6 +55,7 @@ const topStage = () => { let t = 0; for (const s of STAGES) if (unlocked(s.n)) t
 const nextStage = () => STAGES.find(s => s.n >= S.set.start && !S.st[s.id]) || STAGES.find(s => !S.st[s.id]) || STAGES[24];
 const owned = id => STARTERS.includes(id) || HEROES[id]?.l <= level() || STAGES.some(s => s.hero === id && S.st[s.id]);
 function award() {
+  dailyCheck();
   if (level() > lastLevel) { for (const id of LEGENDS) if (HEROES[id].l > lastLevel && HEROES[id].l <= level()) toast(hero(id), 'New character', `${HEROES[id].n} is in your Locker`); lastLevel = level(); }
   S.bestStreak = Math.max(S.bestStreak, streak());
   for (const a of AWARDS) { const [h, n] = a.c(S); if (h >= n && !S.aw[a.id]) { S.aw[a.id] = Date.now(); toast(badge(a.icon, a.tier, 1), a.name, a.how); sound('award'); } }
