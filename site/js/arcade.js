@@ -206,7 +206,7 @@ function beats() {
     tick(d, G) {
       const dur = Math.max(1.9, 5.5 * Math.pow(.984, n)); wait -= d;
       if (wait <= 0) { const c = ch(), lane = LANES.indexOf(FINGER[c]), f = { ch: c, lane, left: 1, dur }; f.el = G.el(`<b class="note" style="--fc:var(--${LANES[lane]})">${c.toUpperCase()}</b>`); L.push(f); wait = dur * .34; }
-      const w = Math.min(G.W, 760) / 8, x0 = (G.W - w * 8) / 2;
+      const w = $('.lanes', playEl).offsetWidth / 8, x0 = (G.W - w * 8) / 2;
       for (const f of [...L]) { f.left -= d / f.dur; G.put(f.el, x0 + w * (f.lane + .5), G.H * (1 - f.left) , Math.min(w * .8, 62)); if (f.left < .02) { f.el.remove(); L.splice(L.indexOf(f), 1); G.say('MISSED', 350); G.lose(); } }
       aim(L);
     } });
