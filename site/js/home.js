@@ -1,11 +1,11 @@
 // The front page and the About page of the public site.
 const SHELVES = [['Sports and racing', ['turbo', 'penalty', 'stopper', 'race', 'speed']], ['Battles and bosses', ['slime', 'bossrush', 'meteor', 'ninja', 'dungeon']], ['Skill and rhythm', ['climb', 'tower', 'vault', 'beats', 'whack']]];
 const tile = id => { const g = GAMES.find(g => g[0] === id), b = S.hi[(tapping() ? 'tap-' : '') + id]?.[0]?.s; return `<button class="tile" data-go="${id}">${g[4]()}<b>${g[1]}</b><small>${b ? 'Your best: ' + b.toLocaleString() : g[2]}</small></button>`; };
-const signs = () => acct.on && !me() ? '<button class="btn alt" data-acct="signup">Sign up free</button>' : '';
+const signs = () => acct.on && !me() && !acct.closed ? '<button class="btn alt" data-acct="signup">Sign up free</button>' : '';
 function homePage() {
   const n = nextStage(), going = isIOS ? thumbsDone() > 0 : doneN(S) > 0, left = isIOS ? THUMBS.find(l => !S.ios[l.id]) : null, row = ['knight', 'wizard', S.set.ready ? S.set.hero : 'striker', 'ninja', 'viking'].filter((h, i, l) => l.indexOf(h) === i);
-  return `<section id="front"><svg class="panelbg" viewBox="0 0 1200 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${PANEL.arena(4, GLOW[4]).replace(/<path d="M0 110h1200v5H0z"[^>]*>/, '')}</svg><div class="boss1" aria-hidden="true">${bossArt('dragon')}</div>
-    <div class="in"><div class="say1"><h2>${going ? `Welcome back, ${esc(S.set.name)}` : 'Learn to type by playing games'}</h2><p>${going ? `${isIOS ? (left ? `Next lesson: ${left.name}.` : 'You’ve finished every lesson.') : `Stage ${n.n + 1} is next.`} You’re level ${level()}.` : isIOS ? `KeyBlitz is a free typing game for ages 7 and up. Get quick on your ${device} keyboard, then play ${GAMES.length} games.` : 'KeyBlitz is a free typing game for ages 7 and up. Beat bosses, win races and learn to type without looking.'}</p><p class="btns"><button class="btn big1" data-play="1">${going ? 'Keep playing' : 'Play now'}</button>${signs()}</p></div><div class="crowd1" aria-hidden="true">${row.map(h => `<div>${hero(h)}</div>`).join('')}</div></div></section>
+  return `${acct.notice ? `<p class="notice" role="status">${esc(acct.notice)}</p>` : ''}<section id="front"><svg class="panelbg" viewBox="0 0 1200 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${PANEL.arena(4, GLOW[4]).replace(/<path d="M0 110h1200v5H0z"[^>]*>/, '')}</svg><div class="boss1" aria-hidden="true">${bossArt('dragon')}</div>
+    <div class="in"><div class="say1"><h2>${going ? `Welcome back, ${esc(acct.name || S.set.name)}` : 'Learn to type by playing games'}</h2><p>${going ? `${isIOS ? (left ? `Next lesson: ${left.name}.` : 'You’ve finished every lesson.') : `Stage ${n.n + 1} is next.`} You’re level ${level()}.` : isIOS ? `KeyBlitz is a free typing game for ages 7 and up. Get quick on your ${device} keyboard, then play ${GAMES.length} games.` : 'KeyBlitz is a free typing game for ages 7 and up. Beat bosses, win races and learn to type without looking.'}</p><p class="btns"><button class="btn big1" data-play="1">${going ? 'Keep playing' : 'Play now'}</button>${signs()}</p></div><div class="crowd1" aria-hidden="true">${row.map(h => `<div>${hero(h)}</div>`).join('')}</div></div></section>
   <div class="wrap home">${thumbsCard()}
     ${isIOS ? '' : `<section><h3>Campaign</h3><button class="camp" data-v="map"><span class="foes" aria-hidden="true">${REGIONS.map((r, i) => `<i style="--glow:${GLOW[i]}">${bossArt(r.boss)}</i>`).join('')}</span><span><b>25 stages, five bosses</b><small>Start with two keys. Finish by typing whole sentences to beat the dragon.</small></span></button></section>`}
     ${SHELVES.map(([t, l]) => `<section><h3>${t}</h3><div class="tiles">${l.map(tile).join('')}</div></section>`).join('')}
@@ -24,5 +24,6 @@ function aboutPage() {
 }
 // the first time someone plays, they pick a character and say how they type now
 const ready = then => S.set.ready ? then() : welcome(then);
-const paintAuth = () => { $('#auth').hidden = !acct.on || !!me(); $('#who').hidden = !S.set.ready && !me(); };
+const paintAuth = () => { $('#auth').hidden = !acct.on || !!me(); $('#auth [data-acct=signup]').hidden = !!acct.closed; $('#who').hidden = !S.set.ready && !me(); $('#adm').hidden = !admin(); $('#adm').toggleAttribute('aria-current', view === 'admin'); };
+$('#adm').onclick = () => { AD.id = null; show('admin', true); };
 $('#auth').onclick = e => { const a = e.target.dataset.acct; if (a) acctBox(a); };

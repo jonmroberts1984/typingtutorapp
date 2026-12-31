@@ -14,9 +14,8 @@ function syncSoon(ms = 4000) { if (!me()) return; clearTimeout(syncT); syncT = s
 const forget = id => { if (me()) { write(GONE, [...(read(GONE) || []), id]); syncSoon(500); } };
 function sync() { if (!me()) return Promise.resolve(); if (syncing) { again = true; return syncing; } return syncing = syncRun().finally(() => { syncing = null; if (again) { again = false; syncSoon(500); } }); }
 async function syncRun() {
-  if (stash) return syncSoon(); // wait until a run with admin powers is over
   try {
-    let { players: far } = await call('players'); if (stash) return syncSoon();
+    let { players: far } = await call('players');
     for (let round = 0; round < 4; round++) {
       const out = [], gone = read(GONE) || [], sent = gone.length; let changed = false;
       for (const p of far) {
@@ -33,13 +32,13 @@ async function syncRun() {
       if (real.length && !peek(cur).set.ready && !game && real.length < players.length && !$('#acct')) { cur = real[0]; S = tidy(read(lsOf(cur))); lastLevel = level(); players.filter(id => !real.includes(id)).forEach(id => removePlayer(id, false)); changed = true; }
       write(PK, players); write(CK, cur); if (changed) refresh();
       if (!out.length) { if ((read(GONE) || []).length === sent) write(GONE, []); break; }
-      far = (await call('players', { players: out })).players; if (stash) return syncSoon();
+      far = (await call('players', { players: out })).players;
     }
     note = 'Up to date.';
   } catch (e) { if (e.status === 401) { acct.email = acct.name = null; note = ''; refresh(); } else { note = 'Not up to date. It will try again soon.'; syncSoon(60000); } }
   const n = $('#syncnote'); if (n) n.textContent = note;
 }
-function refresh() { paintWho(); if (game || $('#acct')) return; if (S.set.ready && $('#welcome')) { modal.hidden = true; modal.innerHTML = ''; } if (modal.hidden) { const y = scrollY; show(view); scrollTo(0, y); } }
+function refresh() { paintWho(); if (game || $('#acct') || (view === 'admin' && admin())) return; if (S.set.ready && $('#welcome')) { modal.hidden = true; modal.innerHTML = ''; } if (modal.hidden) { const y = scrollY; show(view); scrollTo(0, y); } }
 
 // ---- players on this computer, when someone logs in or out
 const isReady = id => peek(id).set.ready;
@@ -56,7 +55,7 @@ function arrive(r, fresh) {
   if (fresh && !link) { shelve(players.filter(id => id !== cur)); for (const id of players) if (id !== cur) removePlayer(id, false); }
   else if (fresh || (link !== who && link !== 1)) { if (!link) shelve(players); clearPlayers(); }
   if (fresh && r.name) setOpt('name', r.name);
-  write(GONE, []); write(LINK, who); acct.email = r.email || null; acct.name = r.name || null; acct.admin = r.admin === true; lastLevel = level();
+  write(GONE, []); write(LINK, who); acct.email = r.email || null; acct.name = r.name || null; acct.role = r.role; lastLevel = level();
 }
 
 // ---- the forms
@@ -126,7 +125,7 @@ function acctBox(kind, ctx = {}) {
   };
 }
 const emailSet = r => { acct.email = r.email; shutAcct(); toast(badge('key', 0, 1), 'Email saved', 'You can log in with it from now on'); };
-const acctPanel = () => !acct.on ? '' : `<section class="sub panel" id="acctp">${me() ? `<h3>Your account</h3><p>Logged in as <b>${esc(me())}</b>. ${acct.email ? `Your email is ${esc(acct.email)}.` : 'Add an email so you can log in with that too.'} Your progress is saved to your account, so you can log in on any device. <span id="syncnote" role="status">${note}</span></p><p class="btns"><button class="btn alt" data-acct="out">Log out</button><button class="btn alt" data-acct="all">Log out everywhere</button><button class="btn alt" data-acct="email">${acct.email ? 'Change email' : 'Add an email'}</button>${acct.email && acct.codes ? '' : '<button class="btn alt" data-acct="newcode">New recovery code</button>'}<button class="btn alt" data-acct="data">Download what’s stored</button><button class="btn alt" data-acct="drop">Delete account</button></p>` : '<h3>Save your progress</h3><p>Sign up free to play on any device. All it takes is a username, an email and a password.</p><p class="btns"><button class="btn" data-acct="signup">Sign up</button><button class="btn alt" data-acct="login">Log in</button></p>'}</section>`;
+const acctPanel = () => !acct.on ? '' : `<section class="sub panel" id="acctp">${me() ? `<h3>Your account</h3><p>Logged in as <b>${esc(me())}</b>. ${acct.email ? `Your email is ${esc(acct.email)}.` : 'Add an email so you can log in with that too.'} Your progress is saved to your account, so you can log in on any device. <span id="syncnote" role="status">${note}</span></p><p class="btns"><button class="btn alt" data-acct="out">Log out</button><button class="btn alt" data-acct="all">Log out everywhere</button><button class="btn alt" data-acct="email">${acct.email ? 'Change email' : 'Add an email'}</button>${acct.email && acct.codes ? '' : '<button class="btn alt" data-acct="newcode">New recovery code</button>'}<button class="btn alt" data-acct="data">Download what’s stored</button><button class="btn alt" data-acct="drop">Delete account</button></p>` : `<h3>Save your progress</h3><p>${acct.closed ? 'Sign-up is closed right now. If you have an account, log in to play on any device.' : 'Sign up free to play on any device. All it takes is a username, an email and a password.'}</p><p class="btns">${acct.closed ? '' : '<button class="btn" data-acct="signup">Sign up</button>'}<button class="btn alt" data-acct="login">Log in</button></p>`}</section>`;
 async function acctAct(a, b, wipe) {
   if (a === 'data') {
     try { const u = URL.createObjectURL(new Blob([JSON.stringify(await call('data'), null, 2)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = 'keyblitz-account.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); b.textContent = 'Downloaded'; } catch (e) { b.textContent = 'Couldn’t download. Try again'; }
@@ -140,6 +139,6 @@ async function acctAct(a, b, wipe) {
 }
 async function startAcct() {
   try { acct = await call('me'); } catch { return; }
-  if (me()) { lastLevel = level(); write(LINK, me()); await sync(); } refresh();
+  if (me()) { lastLevel = level(); write(LINK, me()); await sync(); if (acct.name && S.set.ready && S.set.name !== acct.name) setOpt('name', acct.name); } refresh();
 }
 document.addEventListener('visibilitychange', () => { if (me()) document.hidden ? sync() : syncSoon(300); });

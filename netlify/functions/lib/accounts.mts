@@ -1,5 +1,6 @@
 // Everything behind /api/*. Kept apart from Netlify so the tests can run it against a local database.
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
+import { adminRoutes } from './admin.mts'
 import { FIRST, LAST, choose, isName, keyOf } from './names.mjs'
 
 type Row = Record<string, any>
@@ -7,7 +8,7 @@ export type Deps = {
   query: (text: string, values?: unknown[]) => Promise<Row[]>
   send: ((to: string, subject: string, text: string) => Promise<void>) | null // null until sending email is set up. Then a new address is checked with a code; before that it's taken as typed, and a recovery code is the way back in
   secure?: boolean
-  admin?: string // the username of the one admin account
+  admin?: string // the username of the owner, who is always an admin and can't be changed by anyone else
 }
 
 const DAY = 86400
@@ -18,7 +19,6 @@ const SIGNUPS_A_DAY = 2000
 const EMAILS_A_DAY = 90 // the free email plan allows 100
 const MAX_PLAYERS = 24
 const MAX_SAVE = 60_000
-const PAGE = 50
 const PER_EMAIL = 5 // accounts that can share one email, for a family
 
 class Stop extends Error {
@@ -59,8 +59,9 @@ const passOf = (x: unknown, who: string) => {
 }
 
 export function makeApi({ query, send, secure = true, admin }: Deps) {
-  const boss = keyOf(admin) || null // null when unset, so then nobody is admin
-  const person = (a: Row) => ({ email: a.email ?? null, name: a.name ?? null, ...(boss && a.name && keyOf(a.name) === boss ? { admin: true } : {}) })
+  const boss = keyOf(admin) || null // null when unset, so then there is no owner
+  const roleOf = (a: Row): string => (boss && a.name && keyOf(a.name) === boss ? 'owner' : a.role ?? 'player')
+  const person = (a: Row) => ({ email: a.email ?? null, name: a.name ?? null, ...(a.name && roleOf(a) !== 'player' ? { role: roleOf(a) } : {}) })
   const COOKIE = secure ? '__Host-kb' : 'kb'
   const cookie = (value: string, age: number) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
 
@@ -110,7 +111,7 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
   async function who(req: Request) {
     const t = readCookie(req)
     if (!t) return null
-    const [a] = await query('SELECT a.id, a.email, a.name, a.pass FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = $1 AND s.expires_at > now()', [sha(t)])
+    const [a] = await query('SELECT a.id, a.email, a.name, a.pass, a.role, s.token, coalesce(s.unlocked_until > now(), false) unlocked FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = $1 AND s.expires_at > now() AND a.paused_at IS NULL', [sha(t)])
     return a || null
   }
   async function need(req: Request) {
@@ -119,27 +120,17 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
     return a
   }
 
-  // the admin, or the same answer as a page that isn't there
-  async function needAdmin(req: Request) {
-    const a = await who(req)
-    if (!a || !boss || !a.name || keyOf(a.name) !== boss) throw new Stop(404, 'Not found.')
-    return a
-  }
-  // before changing someone's account: the admin's own password again, and an account that isn't the admin's
-  async function target(req: Request, b: Row) {
-    const a = await needAdmin(req)
-    await limit('admin:' + a.id, 60, 3600)
-    if (!(await checkPass(String(b.password ?? '').slice(0, 200), a.pass))) throw new Stop(400, 'That password isn’t right.')
-    if (!/^[0-9a-f-]{36}$/.test(String(b.id)) || b.id === a.id) throw new Stop(400, 'Pick another account.')
-    return String(b.id)
-  }
+  const { routes: staffRoutes, setting } = adminRoutes({ query, boss, who, roleOf, stop: (n, m) => new Stop(n, m), limit, checkPass, emailOf, room, full, newRecovery, recoveryHash })
+  const paused = () => new Stop(403, 'This account is paused. Ask the person who runs KeyBlitz about it.')
 
   const players = async (id: string) => (await query('SELECT id, data, v FROM players WHERE account_id = $1', [id])).map(p => ({ id: p.id, v: p.v, data: p.data ? JSON.parse(p.data) : null }))
 
   const routes: Record<string, (req: Request, body: Row, ip: string) => Promise<[unknown, string?]>> = {
+    ...staffRoutes,
     async 'GET me'(req) {
       const a = await who(req)
-      return [{ on: true, codes: !!send, ...person(a ?? {}) }]
+      const set = Object.fromEntries((await query('SELECT k, v FROM settings')).map(r => [r.k, r.v]))
+      return [{ on: true, codes: !!send, ...(set.signups === 'off' ? { closed: true } : {}), ...(set.notice ? { notice: set.notice } : {}), ...person(a ?? {}) }]
     },
     // for checking a new deploy: says whether the database answers
     async 'GET ready'(_, __, ip) {
@@ -157,6 +148,7 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
     },
     async 'POST signup'(_, b, ip) {
       await limit('signup:' + ip, 40, 3600) // a whole class can share one address
+      if ((await setting('signups')) === 'off') throw new Stop(403, 'Sign-up is closed right now. You can still play without an account.')
       const name = nameFrom(b.name), email = emailOf(b.email), pass = passOf(b.password, name)
       await limit('signup-all', SIGNUPS_A_DAY, DAY, 'Sign-up is busy today. Please try again tomorrow. You can still play without an account.')
       if ((await query('SELECT id FROM accounts WHERE key = $1', [keyOf(name)])).length) throw taken()
@@ -179,12 +171,13 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
       await limit('login:' + ip, 120, 3600)
       const mail = String(b.user ?? '').includes('@'), val = mail ? emailOf(b.user) : keyOf(b.user), given = String(b.password ?? '').slice(0, 200)
       await limit('login:' + val, 12, 3600)
-      const found = await query(`SELECT id, email, name, pass FROM accounts WHERE ${mail ? 'email' : 'key'} = $1 ORDER BY created_at LIMIT ${PER_EMAIL}`, [val]), fit: Row[] = []
+      const found = await query(`SELECT id, email, name, pass, role, paused_at FROM accounts WHERE ${mail ? 'email' : 'key'} = $1 ORDER BY created_at LIMIT ${PER_EMAIL}`, [val]), fit: Row[] = []
       // always the same number of checks, so the time taken doesn't say how many accounts there are
       for (let i = 0; i < (mail ? PER_EMAIL : 1); i++) if (await checkPass(given, found[i]?.pass ?? NOBODY) && found[i]) fit.push(found[i])
       if (!fit.length) throw new Stop(401, 'That login and password don’t match.')
       if (fit.length > 1) throw new Stop(400, 'More than one account uses that email and password. Log in with the username.')
       const [a] = fit
+      if (a.paused_at) throw paused() // only said to someone who knows the password
       await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
       return [person(a), await open(a.id)]
     },
@@ -194,7 +187,7 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
       const mail = String(b.user ?? '').includes('@'), val = mail ? emailOf(b.user) : keyOf(b.user)
       await limit('recover:' + val, 12, 3600)
       const pass = await hashPass(passOf(b.password, val)), recovery = newRecovery()
-      const [a] = await query(`UPDATE accounts SET pass = $3, recovery = $4, seen_at = now() WHERE ${mail ? 'email' : 'key'} = $1 AND recovery = $2 RETURNING id, email, name`, [val, recoveryHash(b.recovery), pass, recoveryHash(recovery)])
+      const [a] = await query(`UPDATE accounts SET pass = $3, recovery = $4, seen_at = now() WHERE ${mail ? 'email' : 'key'} = $1 AND recovery = $2 AND paused_at IS NULL RETURNING id, email, name, role`, [val, recoveryHash(b.recovery), pass, recoveryHash(recovery)])
       if (!a) throw new Stop(400, 'That login and recovery code don’t match.')
       await query('DELETE FROM sessions WHERE account_id = $1', [a.id])
       return [{ ...person(a), recovery }, await open(a.id)]
@@ -259,12 +252,12 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
         ;[a] = await query('INSERT INTO accounts (email, name, key, pass, email_checked_at) SELECT $1, $2, $3, $4, now() WHERE (SELECT count(*) FROM accounts WHERE email = $1) < $5 ON CONFLICT (key) DO NOTHING RETURNING id, email, name', [c.email, c.name, keyOf(c.name), c.pass, PER_EMAIL])
         if (!a) throw taken()
       } else if (c.purpose === 'reset') {
-        [a] = await query('UPDATE accounts SET pass = $2, seen_at = now() WHERE id = $1 RETURNING id, email, name', [target, next])
+        [a] = await query('UPDATE accounts SET pass = $2, seen_at = now() WHERE id = $1 AND paused_at IS NULL RETURNING id, email, name, role', [target, next])
         if (a) await query('DELETE FROM sessions WHERE account_id = $1', [a.id])
       } else {
         const [old] = await query('SELECT email FROM accounts WHERE id = $1', [c.account_id])
         // the email now does the recovery code's job
-        ;[a] = await query('UPDATE accounts SET email = $2, email_checked_at = now(), recovery = NULL, seen_at = now() WHERE id = $1 RETURNING id, email, name', [c.account_id, c.email])
+        ;[a] = await query('UPDATE accounts SET email = $2, email_checked_at = now(), recovery = NULL, seen_at = now() WHERE id = $1 AND paused_at IS NULL RETURNING id, email, name, role', [c.account_id, c.email])
         if (a && old?.email && old.email !== c.email) await sendMail(old.email, 'Your KeyBlitz email was changed', `The account "${a.name}" now uses a different email address. If you didn't do this, someone else may know the password.`).catch(() => {})
       }
       if (!a) throw wrong
@@ -288,34 +281,10 @@ export function makeApi({ query, send, secure = true, admin }: Deps) {
       await query('UPDATE accounts SET seen_at = now() WHERE id = $1', [a.id])
       return [{ players: await players(a.id) }]
     },
-    // usernames and dates only: never progress, passwords or codes
-    async 'POST admin/accounts'(req, b) {
-      const a = await needAdmin(req), page = Math.max(0, Math.min(1e6, Math.floor(+b.page || 0)))
-      const like = '%' + String(b.find ?? '').slice(0, 40).toLowerCase().replace(/[^a-z0-9]/g, '') + '%'
-      const where = `($1 = '%%' OR key LIKE $1)`
-      const [{ n }] = await query(`SELECT count(*)::int n FROM accounts WHERE ${where}`, [like])
-      const rows = await query(`SELECT id, name, email IS NOT NULL AS mail, created_at, seen_at FROM accounts WHERE ${where} ORDER BY created_at DESC, id LIMIT ${PAGE} OFFSET $2`, [like, page * PAGE])
-      return [{ total: n, size: PAGE, accounts: rows.map(r => ({ id: r.id, name: r.name, hasEmail: r.mail, made: r.created_at, lastUsed: r.seen_at, ...(r.id === a.id ? { you: true } : {}) })) }]
-    },
-    // a new recovery code for a player who lost theirs. The player sets the new password, so the admin never knows it
-    async 'POST admin/reset'(req, b) {
-      const id = await target(req, b), recovery = newRecovery()
-      const [a] = await query('UPDATE accounts SET recovery = $2 WHERE id = $1 RETURNING id', [id, recoveryHash(recovery)])
-      if (!a) throw new Stop(404, 'That account is gone.')
-      console.log('admin made a recovery code for', id)
-      return [{ recovery }]
-    },
-    async 'POST admin/delete'(req, b) {
-      const id = await target(req, b), [a] = await query('DELETE FROM accounts WHERE id = $1 RETURNING email', [id]) // sessions and players go with it
-      if (!a) throw new Stop(404, 'That account is gone.')
-      if (a.email) await query('DELETE FROM codes WHERE email = $1', [a.email])
-      console.log('admin deleted', id)
-      return [{ ok: true }]
-    },
     // everything kept about this account, for the parent to look at. Passwords and codes are only kept scrambled, so they're left out
     async 'GET data'(req) {
       const a = await need(req), [r] = await query('SELECT email, name, created_at, seen_at FROM accounts WHERE id = $1', [a.id])
-      return [{ username: r.name, email: r.email, made: r.created_at, lastUsed: r.seen_at, players: (await players(a.id)).filter(p => p.data) }]
+      return [{ username: r.name, email: r.email, role: roleOf(a), made: r.created_at, lastUsed: r.seen_at, players: (await players(a.id)).filter(p => p.data) }]
     },
     // each change names the version it was made from. A stale one is skipped, and the answer shows the current copy
     async 'POST players'(req, b) {
@@ -368,5 +337,6 @@ export async function cleanup(query: Deps['query']) {
   await query('DELETE FROM codes WHERE expires_at < now()')
   await query('DELETE FROM sessions WHERE expires_at < now()')
   await query('DELETE FROM limits WHERE expires_at < now()')
+  await query(`DELETE FROM admin_log WHERE at < now() - interval '1 year'`)
   await query(`DELETE FROM accounts WHERE seen_at < now() - interval '1 year'`)
 }

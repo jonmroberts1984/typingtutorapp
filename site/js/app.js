@@ -5,7 +5,7 @@ const POS = [[11, 60], [30, 76], [49, 58], [67, 75], [87, 62]];
 const seg = (k, opts) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button data-set="${k}" data-val="${v}" aria-pressed="${String(S.set[k]) === String(v)}">${l}</button>`).join('')}</span>`;
 const meter = (t, p) => `<div class="meter"><span>${t}</span><i><b style="width:${Math.min(100, p * 100)}%"></b></i></div>`;
 const V = {
-  home: homePage, about: aboutPage, thumbs: thumbsPage,
+  home: homePage, about: aboutPage, thumbs: thumbsPage, admin: adminPage,
   map() {
     const nx = nextStage(), mins = Math.floor(today() / 60), l = level(), str = streak(), all = doneN(S) === 25;
     return `<div id="hero">${heroPanel()}<div class="sun"></div>${[[4, 70, 210], [40, 50, 260], [68, 62, 190]].map(([x, , w]) => `<div class="scn far" style="left:${x}%;bottom:-46px;width:${w}px">${svg(SCN.peak)}</div>`).join('')}
@@ -30,7 +30,7 @@ const V = {
     const chip = g => `<button data-go="${g.id}" aria-label="Play ${g.name}, ${g.r.name}">${g.name}${g.r.t >= 0 ? ` <b>${'I'.repeat(g.r.d)}</b>` : ''}</button>`;
     const row = t => { const l = all.filter(g => g.r.t === t), here = me.t === t, at = rankStep(me);
       return `<li class="${here ? 'here' : ''}" style="--r:${col(t)}"><div class="em">${emblem({ t, d: here ? me.d : t < 0 ? 0 : 3 })}</div><h3>${t < 0 ? 'Unranked' : TIERS[t][0]}</h3><div class="rungs">${t < 0 ? '' : `<ol class="lv3">${[1, 2, 3].map(d => { const n = t * 3 + d; return `<li class="${n === at ? 'on' : n < at ? 'past' : ''}"><small>${n}</small>${TIERS[t][0]} ${'I'.repeat(d)}</li>`; }).join('')}</ol>`}${l.length ? `<div class="chips">${l.map(chip).join('')}</div>` : ''}</div>${here ? `<div class="you">${hero(S.set.hero)}<b>${esc(S.set.name || 'You')}</b></div>` : ''}</li>`; };
-    return `<div class="wrap"><h2>Ranks</h2><section class="overall" style="--r:${col(me.t)}"><div class="em">${emblem(me)}</div><div><p>Overall rank${me.t < 0 ? '' : `, ${rankStep(me)} of ${RANKS}`}</p><h3>${me.name}</h3><p>${allTitan(S) ? `From scores alone: ${earnedRank(S).name}, the average of your best five games.` : played.length < 5 ? `The average of your best five games. ${played.length ? `You have ${played.length} so far.` : 'Play any arcade game to start.'}` : 'The average of your best five games.'} Ranks never go down.</p></div></section>
+    return `<div class="wrap"><h2>Ranks</h2><section class="overall" style="--r:${col(me.t)}"><div class="em">${emblem(me)}</div><div><p>Overall rank${me.t < 0 ? '' : `, ${rankStep(me)} of ${RANKS}`}</p><h3>${me.name}</h3><p>${played.length < 5 ? `The average of your best five games. ${played.length ? `You have ${played.length} so far.` : 'Play any arcade game to start.'}` : 'The average of your best five games.'} Ranks never go down.</p></div></section>
     <h3 class="lk">Next goals</h3><div class="goals">${all.map(g => { const n = rankStep(g.real), lo = n ? rankFrom(g.id, n) : 0, up = n && n < RANKS ? rankFrom(g.id, n + 1) : lo + 1; return `<div style="--r:${col(g.r.t)}"><div class="em">${emblem(g.r)}</div><div><b>${g.name}</b><span>${g.r.name}${g.best ? `, best ${num(g.best)} ${LADDERS[g.id][1]}` : ''}</span><i><b style="width:${n === RANKS ? 100 : n ? Math.min(100, (g.best - lo) / (up - lo) * 100) : 0}%"></b></i><small>${g.r.next}</small></div><button class="btn alt" data-go="${g.id}" aria-label="Play ${g.name}">Play</button></div>`; }).join('')}</div>
     <h3 class="lk">All ranks</h3>
     <ol class="ladder">${[...TIERS.keys()].reverse().concat(-1).map(row).join('')}</ol></div>`;
@@ -74,8 +74,8 @@ const V = {
     <div><span>Where progress is saved<small>${me() ? `On this ${isIOS ? device : `computer`}, and in your account.` : `Only in this browser, on this ${isIOS ? device : `computer`}.`} <a href="privacy.html">Privacy</a></small></span></div><div><span>Delete everything<small>${me() ? `Logs out and removes every player from this ${isIOS ? device : `computer`}. The progress in the account stays there until you delete the account.` : `Removes every player on this ${isIOS ? device : `computer`}, with their scores and awards. It can’t be undone.`}</small></span><button class="btn alt" id="wipe">Delete everything</button></div></div></section></div>`;
   }
 };
-const PAGEBG = { home: '#0d2027', about: '#0d2027', thumbs: '#0d2027', map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
-const paintWho = () => { paintAuth(); paintAdmin(); $('#who').innerHTML = `<span>${esc(acct.name || S.set.name || 'Player')}</span><small>${players.length > 1 ? 'Switch player' : me() ? 'Your profile' : 'Guest'}</small>`; };
+const PAGEBG = { home: '#0d2027', about: '#0d2027', thumbs: '#0d2027', admin: '#0d2027', map: '#2b0c14', arcade: '#14504a', profile: '#0d2027', ranks: '#0d2027', locker: '#1d3b4d', awards: '#5c2a1c', grown: '#0d2027' };
+const paintWho = () => { paintAuth(); $('#who').innerHTML = `<span>${esc(acct.name || S.set.name || 'Player')}</span><small>${players.length > 1 ? 'Switch player' : me() ? 'Your profile' : 'Guest'}</small>`; };
 function swap(id) { if (id === cur) return; $('#toasts').textContent = ''; switchPlayer(id); show('map', true); if (!S.set.ready) welcome(); }
 $('#who').onclick = () => show('profile', true);
 $('#bar h1').onclick = () => show('home', true);
@@ -90,6 +90,7 @@ $('#nav').onclick = e => { const v = e.target.dataset.v; if (v) show(v, true); }
 main.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.v) return show(d.v, true);
+  if (d.ad) return adminDo(d, b);
   if (d.tut) return ready(tutorial);
   if (d.player) return swap(d.player);
   if (d.gone) { if (!d.sure) { d.sure = 1; b.textContent = 'Press again to remove'; return; } removePlayer(d.gone); return show('profile'); }

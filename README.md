@@ -38,11 +38,13 @@ Never put the key in this repository. To try accounts on your own computer (code
 
 ## Admin
 
-One account can use admin commands (god mode, any level, every character and so on). Sign up on the site first, then set `ADMIN_USERNAME` to that account's username in Netlify and deploy again. The server tells the page who the admin is, and nobody else can sign up with that name. The game commands change only what the admin sees on their own screen, and runs with god mode or a changed speed don't count.
+There are four roles: player, helper, admin and owner. The owner is the account named in `ADMIN_USERNAME`: sign up on the site first, then set that in Netlify and deploy again. Nobody else can sign up with that name, and nobody else can change that account. Everyone else's role is kept in the database and changed on the Admin page.
 
-`/accounts` lists usernames and dates, makes a new recovery code for a player who lost theirs, or deletes an account. Each change asks for the admin's own password. It never shows progress or passwords. Use a long password for the admin account that isn't used anywhere else.
+- Helpers see usernames and dates, and can make recovery codes, rename, log out and pause players.
+- Admins also see emails and a summary of progress, and can change emails, delete accounts, change roles, close sign-up, set the home page notice and read the activity log.
+- Only the owner can change another admin.
 
-This code is public, so never add a command that touches other accounts without checking for the admin in `netlify/functions/`.
+The rules live in `netlify/functions/lib/admin.mts`, which checks the role in the database on every call. The page only hides buttons. Changes, and looking at an email, need the password again every 15 minutes, and are written to `admin_log`, which holds no names or emails. If what staff can see changes, update `site/privacy.html`.
 
 ## Files
 
@@ -53,8 +55,7 @@ This code is public, so never add a command that touches other accounts without 
 - `site/js/touch.js`: keys to tap on touch screens. Tapped scores are kept apart from ranks
 - `site/js/thumbs.js`: iPhone and iPad keyboard lessons. They are the only course on those devices; the campaign shows on everything else
 - `site/js/account.js`: sign up, log in and syncing
-- `site/js/admin.js`: the admin commands
-- `site/js/manage.js`: the admin's list of accounts
+- `site/js/manage.js`: the Admin page
 - `site/js/play.js`, `games.js`, `arcade.js`, `tutorial.js`: the games
 - `site/js/app.js`: map, profile, locker and the other pages
 

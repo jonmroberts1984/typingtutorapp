@@ -30,7 +30,6 @@ function tutorial() {
   }, `${topBar('Tutorial', `<span class="n" id="stp"></span><span id="lv"></span>`)}
   <div class="scene tut"><div class="grass"></div>${backdrop(0)}<div class="act" id="runner" style="left:12%">${hero(S.set.hero)}</div><div class="say" aria-live="polite"></div><div class="act" id="foe" style="left:88%" hidden>${slime('#6fc23c')}</div><div class="bossbar" hidden><span>Slime</span><i><b style="width:100%"></b></i></div></div>
   <div class="desk"><p class="coach"></p><div class="text"></div><p class="skip"><button id="skip">Skip this step</button></p>${kb}</div>`, { sk: '#f08a5d', gr: REGIONS[0].ground, pg: '#10252c', r: 0 });
-  stash = null; // the tutorial always counts
   const anim = (s, c) => { const e = $(s, playEl); e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
   const bubble = h => { $('.say', playEl).innerHTML = h; };
   const mark = () => { const c = LESSONS[n].text[i]; cell(i).classList.add('cur'); light(c); coach(c); };

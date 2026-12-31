@@ -140,12 +140,10 @@ function rankOf(g, s) {
   let n = 0; while (n < RANKS && s >= rankFrom(g, n + 1)) n++;
   return { ...stepRank(n), next: !n ? 'Play one game to get a rank' : n === RANKS ? 'Top rank reached' : `${rankFrom(g, n + 1).toLocaleString()} ${LADDERS[g][1]} for ${stepRank(n + 1).name}` };
 }
-const gameRanks = s => Object.keys(LADDERS).map(id => ({ id, name: LADDERS[id][0], best: best(s, id), real: rankOf(id, best(s, id)) })).sort((a, b) => rankStep(b.real) - rankStep(a.real)).map(g => ({ ...g, r: !allTitan(s) ? g.real : { ...stepRank(27), next: g.real.t < 0 ? 'Play one game to set a score' : `From scores: ${g.real.name}. ${g.real.next}` } }));
+const gameRanks = s => Object.keys(LADDERS).map(id => ({ id, name: LADDERS[id][0], best: best(s, id), real: rankOf(id, best(s, id)) })).sort((a, b) => rankStep(b.real) - rankStep(a.real)).map(g => ({ ...g, r: g.real }));
 // overall rank: the average of the best five games, counting an empty slot as zero
 const earnedRank = s => { const top = gameRanks(s).slice(0, 5).map(g => rankStep(g.real)), sum = top.reduce((a, b) => a + b, 0); return stepRank(sum ? Math.max(1, Math.floor(sum / 5)) : 0); };
-// ranks are earned from scores. The admin can show them all as Titan
-const allTitan = s => admin() && s.set.ranks === 'titan';
-const overallRank = s => !allTitan(s) ? earnedRank(s) : stepRank(27);
+const overallRank = earnedRank;
 // title id = the award that unlocks it
 const TITLES = { rookie: 'Rookie', first: 'Player One', perfect: 'Perfectionist', stars40: 'Star Chaser', stars75: 'Flawless', boss1: 'Ooze Slayer', boss2: 'Lumberjack', boss3: 'Tomb Breaker', boss4: 'Icebreaker', boss5: 'Dragon Slayer', combo75: 'Hot Hands', combo200: 'Unstoppable', wpm20: 'Sprinter', wpm35: 'Lightning Hands', goal: 'Match Winner', wins10: 'League Leader', hard: 'Giant Killer', wave4: 'Gatekeeper', wave8: 'The Wall', pets20: 'Hall of Famer', arcade5: 'Button Masher', arcade15: 'Arcade Legend', day7: 'All Week Warrior', day21: 'No Days Off', keys10k: 'The Machine' };
 const BANNERS = [

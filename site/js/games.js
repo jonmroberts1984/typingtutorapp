@@ -1,6 +1,6 @@
 // Arcade: Turbo Ball (rocket-car soccer) and Slime Storm.
 const RIVALS = [['Rookie', 9, 1], ['Star', 5.5, 2], ['Pro', 3.2, 3]];
-function loop(step) { let last = performance.now(), on = true; const f = n => { if (!on) return; const d = Math.min((n - last) / 1000, .1); last = n; if (!paused) step(admin() ? d * ADM.rate : d); requestAnimationFrame(f); }; requestAnimationFrame(f); return () => { on = false; }; }
+function loop(step) { let last = performance.now(), on = true; const f = n => { if (!on) return; const d = Math.min((n - last) / 1000, .1); last = n; if (!paused) step(d); requestAnimationFrame(f); }; requestAnimationFrame(f); return () => { on = false; }; }
 
 function turboBall() {
   const T = new Tally(), next = arcadeBag(), [rName, every, mult] = RIVALS[S.set.rival];
@@ -78,7 +78,7 @@ function slimeStorm() {
   const msg = m => { const g = $('#gm'); g.textContent = m; setTimeout(() => { if (g.textContent === m) g.textContent = ''; }, 1300); };
   const tag = f => { $('.tag', f.el).innerHTML = `<s>${esc(f.w.slice(0, f.i))}</s>${esc(f.w.slice(f.i))}`; };
   const stats = () => { $('#lv').innerHTML = livesRow(hearts); $('#wv').textContent = 'Wave ' + wave; $('#sc').textContent = pts; };
-  const lose = () => { if (god()) return; hearts--; stats(); if (hearts <= 0) end(); };
+  const lose = () => { hearts--; stats(); if (hearts <= 0) end(); };
   stats(); S.wave = Math.max(S.wave, 1);
   function spawn() {
     let w, n = 0; do w = bag(); while (++n < 25 && foes.some(f => f.w[0] === w[0])); if (n >= 25) return;

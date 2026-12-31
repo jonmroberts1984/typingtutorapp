@@ -206,45 +206,109 @@ test('the server and the game use the same names', () => {
   assert.ok(isName('Turbo Falcon 27') && !isName('Jane Smith 12'))
 })
 
-test('only the account named in ADMIN_USERNAME is admin', async () => {
-  const main = api, name = 'Turbo Falcon 4321', other = 'Turbo Falcon 4322', N = { password: PASS }
+// an owner, an admin, a helper and a player, on a server where the owner is set
+const STAFF = { password: PASS }
+async function crew(work) {
+  const main = api, names = { owner: 'Turbo Falcon 4321', admin: 'Boss Badger 7', helper: 'Kind Koala 8', kid: 'Pixel Shark 5002', other: 'Other Otter 9' }, p = {}
   try {
     api = makeApi({ query, send: null })
-    const s = await call('POST', 'signup', { name, ...N, email: 'adm@b.co' }), o = await call('POST', 'signup', { name: other, ...N, email: 'adm@b.co', admin: true })
-    assert.equal(s.admin, undefined, 'nobody is admin until it is set')
+    let n = 0; for (const [k, name] of Object.entries(names)) { const r = await call('POST', 'signup', { name, ...STAFF, email: `crew${n++}@b.co` }); assert.equal(r.status, 200); const [a] = await query('SELECT id FROM accounts WHERE key = $1', [keyOf(name)]); p[k] = { name, cookie: r.cookie, recovery: r.recovery, id: a.id } }
+    assert.equal((await call('GET', 'me', null, p.owner)).role, undefined, 'no owner until it is set')
+    assert.equal((await call('GET', 'admin/overview', null, p.owner)).status, 404)
     api = makeApi({ query, send: null, admin: 'turbofalcon4321' })
-    assert.equal((await call('GET', 'me', null, { cookie: s.cookie })).admin, true)
-    assert.equal((await call('POST', 'login', { user: name, ...N })).admin, true)
-    for (const r of [await call('GET', 'me', null, { cookie: o.cookie }), await call('GET', 'me'), await call('POST', 'login', { user: other, ...N, admin: true })]) assert.equal(r.admin, undefined)
-    assert.equal((await call('POST', 'delete', N, { cookie: s.cookie })).status, 200)
-    assert.equal((await call('POST', 'signup', { name, ...N, email: 'adm@b.co' })).status, 409, 'the name stays taken')
-    api = makeApi({ query, send: null, admin: 'not a username' })
-    assert.equal((await call('GET', 'me')).admin, undefined); assert.equal((await call('GET', 'me', null, { cookie: o.cookie })).admin, undefined)
-  } finally { api = main }
+    const as = (k, path, body = {}) => call('POST', 'admin/' + path, body, { cookie: p[k].cookie }), unlock = k => as(k, 'unlock', STAFF)
+    await unlock('owner'); for (const role of ['admin', 'helper']) assert.equal((await as('owner', 'role', { id: p[role].id, role })).role, role)
+    await work({ p, as, unlock })
+  } finally {
+    api = main; await query('DELETE FROM accounts WHERE email LIKE $1', ['crew%']); await query('DELETE FROM settings'); await query('DELETE FROM admin_log')
+  }
+}
+const READS = ['accounts', 'account', 'log'], CHANGES = ['see-email', 'role', 'reset', 'logout', 'pause', 'rename', 'email', 'delete', 'settings']
+
+test('roles: only staff get in, and sign-up can’t give one', async () => {
+  await crew(async ({ p, as }) => {
+    assert.deepEqual(await Promise.all(['owner', 'admin', 'helper', 'kid'].map(async k => (await call('GET', 'me', null, p[k])).role)), ['owner', 'admin', 'helper', undefined])
+    assert.equal((await call('POST', 'login', { user: p.owner.name, ...STAFF })).role, 'owner')
+    assert.equal((await call('POST', 'signup', { name: 'Sly Fox 3', ...STAFF, email: 'crew9@b.co', role: 'admin', admin: true })).role, undefined)
+    for (const path of ['unlock', 'lock', ...READS, ...CHANGES]) for (const cookie of [p.kid.cookie, undefined]) assert.equal((await call('POST', 'admin/' + path, { id: p.owner.id, role: 'admin', ...STAFF }, { cookie })).status, 404, path)
+    assert.equal((await call('GET', 'admin/overview', null, p.kid)).status, 404)
+    assert.equal((await call('POST', 'signup', { name: 'Turbo Falcon 4321', ...STAFF, email: 'crew9@b.co' })).status, 409)
+    const o = await call('GET', 'admin/overview', null, p.helper); assert.equal(o.status, 200); assert.equal(o.days.length, 30); assert.ok(o.days.at(-1).n >= 5); assert.equal(o.admins, 1); assert.equal(o.helpers, 1)
+  })
 })
 
-test('only the admin can see, reset or delete accounts', async () => {
-  const main = api, name = 'Pixel Shark 5001', kid = 'Pixel Shark 5002', N = { password: PASS }
-  try {
-    api = makeApi({ query, send: null })
-    const s = await call('POST', 'signup', { name, ...N, email: 'adm@b.co' }), k = await call('POST', 'signup', { name: kid, ...N, email: 'adm@b.co' })
-    for (const path of ['admin/accounts', 'admin/reset', 'admin/delete']) assert.equal((await call('POST', path, N, { cookie: s.cookie })).status, 404, 'closed while no admin is set')
-    api = makeApi({ query, send: null, admin: name })
-    const list = await call('POST', 'admin/accounts', { find: 'pixel shark 500' }, { cookie: s.cookie })
-    assert.equal(list.total, 2); assert.deepEqual(Object.keys(list.accounts.find(a => a.name === kid)).sort(), ['hasEmail', 'id', 'lastUsed', 'made', 'name'])
-    assert.equal((await call('POST', 'admin/accounts', { find: "%' OR 1=1 --" }, { cookie: s.cookie })).total, 0)
-    assert.ok((await call('POST', 'admin/accounts', {}, { cookie: s.cookie })).total >= 2)
-    const id = list.accounts.find(a => a.name === kid).id, own = list.accounts.find(a => a.name === name).id
-    for (const path of ['admin/accounts', 'admin/reset', 'admin/delete']) for (const cookie of [k.cookie, undefined]) assert.equal((await call('POST', path, { id: own, admin: true, ...N }, { cookie })).status, 404)
-    for (const path of ['admin/reset', 'admin/delete']) {
-      assert.equal((await call('POST', path, { id, password: 'wrong wrong' }, { cookie: s.cookie })).status, 400, 'needs the password again')
-      assert.equal((await call('POST', path, { id: own, ...N }, { cookie: s.cookie })).status, 400, 'not on the admin account')
+test('changes need the password again, on that device only', async () => {
+  await crew(async ({ p, as, unlock }) => {
+    for (const path of CHANGES) assert.equal((await as('admin', path, { id: p.kid.id, role: 'helper' })).status, 423, path)
+    assert.equal((await as('admin', 'unlock', { password: 'wrong wrong' })).status, 400); assert.equal((await as('admin', 'logout', { id: p.kid.id })).status, 423)
+    await unlock('admin'); assert.equal((await as('admin', 'logout', { id: p.kid.id })).devices, 1)
+    const second = await call('POST', 'login', { user: p.admin.name, ...STAFF }); assert.equal((await call('POST', 'admin/reset', { id: p.kid.id }, second)).status, 423)
+    await query("UPDATE sessions SET unlocked_until = now() - interval '1 second'"); assert.equal((await as('admin', 'reset', { id: p.kid.id })).status, 423, 'runs out')
+    await unlock('admin'); await as('admin', 'lock'); assert.equal((await as('admin', 'reset', { id: p.kid.id })).status, 423)
+  })
+})
+
+test('nobody can change the owner, themselves, or someone at their own level', async () => {
+  await crew(async ({ p, as, unlock }) => {
+    await unlock('admin'); await unlock('helper')
+    const all = { role: 'player', name: 'New Name 5', email: 'crew8@b.co', on: true }
+    for (const path of ['role', 'reset', 'logout', 'pause', 'rename', 'email', 'delete']) {
+      for (const who of ['owner', 'admin']) assert.ok([400, 403].includes((await as('admin', path, { ...all, id: p[who].id })).status), 'admin on ' + who + ' ' + path)
+      assert.equal((await as('owner', path, { ...all, id: p.owner.id })).status, 400, 'owner on self')
     }
-    const { recovery } = await call('POST', 'admin/reset', { id, ...N }, { cookie: s.cookie })
-    assert.equal((await call('POST', 'recover', { user: kid, recovery: k.recovery, password: 'new purple boats' })).status, 400, 'the old code stops')
-    const back = await call('POST', 'recover', { user: kid, recovery, password: 'new purple boats' }); assert.equal(back.status, 200); assert.equal(back.admin, undefined)
-    assert.equal((await call('POST', 'admin/delete', { id, ...N }, { cookie: s.cookie })).status, 200)
-    assert.equal((await call('GET', 'me', null, { cookie: back.cookie })).name, null)
-    assert.equal((await call('POST', 'login', { user: kid, password: 'new purple boats' })).status, 401)
-  } finally { api = main }
+    for (const path of ['reset', 'logout', 'pause', 'rename']) for (const who of ['owner', 'admin', 'helper']) assert.ok([400, 403].includes((await as('helper', path, { ...all, id: p[who].id })).status), 'helper on ' + who + ' ' + path)
+    for (const path of ['role', 'email', 'delete', 'settings', 'see-email', 'log']) assert.equal((await as('helper', path, { ...all, id: p.kid.id })).status, 404, 'helper ' + path)
+    assert.equal((await as('admin', 'role', { id: p.kid.id, role: 'owner' })).status, 400)
+    // an admin can make another, but only the owner can undo it
+    assert.equal((await as('admin', 'role', { id: p.kid.id, role: 'admin' })).status, 200); assert.equal((await as('admin', 'role', { id: p.kid.id, role: 'player' })).status, 403); assert.equal((await as('owner', 'role', { id: p.kid.id, role: 'player' })).status, 200)
+    assert.equal((await call('GET', 'admin/overview', null, p.kid)).status, 404, 'a lost role ends at once')
+  })
+})
+
+test('emails and progress are only for admins, and looking at an email is written down', async () => {
+  await crew(async ({ p, as, unlock }) => {
+    const data = { set: { name: p.kid.name, t: 5 }, xp: 720, st: { s1: {} }, keys: { a: [90, 10], b: 'x' }, days: { [new Date().toISOString().slice(0, 10)]: 600, '2020-01-01': 60 }, hi: { speed: [{ t: 1, s: 21 }], '<b>': [{ s: 4 }], slime: 'x' }, log: null }
+    await call('POST', 'players', { players: [{ id: 'pkid1', data }] }, p.kid)
+    const list = await as('helper', 'accounts', { find: 'pixel shark 500' }); assert.equal(list.total, 1); assert.ok(!JSON.stringify(list).includes('@'))
+    assert.deepEqual(Object.keys(list.accounts[0]).sort(), ['hasEmail', 'id', 'lastUsed', 'made', 'name', 'paused', 'role'])
+    const seen = await as('helper', 'account', { id: p.kid.id }); assert.equal(seen.players, undefined); assert.equal(seen.log, undefined); assert.equal(seen.canChange, true); assert.ok(!JSON.stringify(seen).includes('@'))
+    const full = await as('admin', 'account', { id: p.kid.id }); assert.ok(!JSON.stringify(full).includes('@'))
+    assert.deepEqual(full.players, [{ level: 4, stages: 1, lessons: 0, awards: 0, accuracy: 90, wpm: 21, minutes: 11, week: 10, best: { speed: 21 } }])
+    assert.equal((await as('helper', 'accounts', { find: 'crew3@b.co' })).status, 400); assert.equal((await as('admin', 'accounts', { find: 'crew3@b.co' })).accounts[0].id, p.kid.id)
+    await unlock('admin'); assert.equal((await as('admin', 'see-email', { id: p.kid.id })).email, 'crew3@b.co'); assert.equal((await as('admin', 'log')).log[0].action, 'saw-email')
+    assert.equal((await as('admin', 'accounts', { find: "%' OR 1=1 --" })).total, 0); assert.equal((await as('admin', 'accounts', { find: '%%%' })).total, 0)
+    for (const x of [{ role: 'admin' }, { role: 'helper' }, { state: 'paused' }, { state: 'constructor', sort: '__proto__', page: 'x' }, { state: 'quiet', sort: 'name' }]) assert.equal((await as('admin', 'accounts', x)).status, 200)
+    assert.equal((await as('admin', 'accounts', { role: 'admin', find: 'falcon' })).total, 1); assert.equal((await as('admin', 'account', { id: "x' OR 1=1" })).status, 400)
+  })
+})
+
+test('helping a player: recovery code, rename, email, pause and delete', async () => {
+  await crew(async ({ p, as, unlock }) => {
+    await unlock('helper'); await unlock('admin'); const id = p.kid.id
+    const { recovery } = await as('helper', 'reset', { id }); assert.equal((await call('POST', 'recover', { user: p.kid.name, recovery: p.kid.recovery, password: 'new purple boats' })).status, 400, 'the old code stops')
+    let kid = await call('POST', 'recover', { user: p.kid.name, recovery, password: 'new purple boats' }); assert.equal(kid.status, 200)
+    await call('POST', 'players', { players: [{ id: 'pkid1', data: { set: { name: p.kid.name, t: 5 } } }] }, kid)
+    for (const name of ['admin', 'x', p.other.name, p.owner.name]) assert.ok([400, 409].includes((await as('helper', 'rename', { id, name })).status), name)
+    assert.equal((await as('helper', 'rename', { id, name: 'Quiet Quokka 4' })).name, 'Quiet Quokka 4')
+    assert.equal((await call('GET', 'me', null, kid)).name, 'Quiet Quokka 4'); assert.equal((await call('GET', 'players', null, kid)).players[0].data.set.name, 'Quiet Quokka 4')
+    await as('admin', 'email', { id, email: 'crew7@b.co' }); assert.equal((await call('GET', 'me', null, kid)).email, 'crew7@b.co')
+    assert.equal((await as('helper', 'pause', { id, on: true })).paused, true); assert.equal((await call('GET', 'me', null, kid)).name, undefined ?? null)
+    const no = await call('POST', 'login', { user: 'Quiet Quokka 4', password: 'new purple boats' }); assert.equal(no.status, 403); assert.match(no.error, /paused/); assert.equal((await call('POST', 'login', { user: 'Quiet Quokka 4', ...STAFF })).status, 401, 'a wrong password doesn’t say so')
+    assert.equal((await call('POST', 'recover', { user: 'Quiet Quokka 4', recovery: kid.recovery, password: 'new purple boats' })).status, 400)
+    assert.equal((await as('admin', 'role', { id, role: 'admin' })).status, 400, 'not while paused')
+    await as('helper', 'pause', { id, on: false }); kid = await call('POST', 'login', { user: 'Quiet Quokka 4', password: 'new purple boats' }); assert.equal(kid.status, 200)
+    assert.equal((await as('admin', 'delete', { id, name: 'Quiet' })).status, 400); assert.equal((await as('admin', 'delete', { id, name: 'quiet quokka 4' })).status, 200)
+    assert.equal((await call('GET', 'me', null, kid)).name, null)
+    const log = await as('admin', 'log'), text = JSON.stringify(log.log); assert.deepEqual(log.log.slice(0, 6).map(l => l.action), ['delete', 'unpause', 'pause', 'email', 'rename', 'reset']); assert.ok(!text.includes('Quokka') && !text.includes('Pixel') && !text.includes('@'), 'a deleted player leaves no name behind')
+  })
+})
+
+test('site settings: closing sign-up, and the notice', async () => {
+  await crew(async ({ as, unlock }) => {
+    await unlock('admin'); assert.deepEqual((({ signups, notice }) => ({ signups, notice }))(await as('admin', 'settings', { signups: false, notice: '  Back  at 5 <b> ' })), { signups: false, notice: 'Back at 5 <b>' })
+    const me = await call('GET', 'me'); assert.equal(me.closed, true); assert.equal(me.notice, 'Back at 5 <b>')
+    assert.equal((await call('POST', 'signup', { name: 'Late Lemur 2', ...STAFF, email: 'crew6@b.co' })).status, 403)
+    assert.equal((await as('admin', 'settings', { notice: 'x'.repeat(161) })).status, 400)
+    await as('admin', 'settings', { signups: true, notice: '' }); const now = await call('GET', 'me'); assert.equal(now.closed, undefined); assert.equal(now.notice, undefined)
+  })
 })
