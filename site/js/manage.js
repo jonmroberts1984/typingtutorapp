@@ -10,7 +10,7 @@ function manageBox() {
     try {
       const r = await call('admin/accounts', { find, page }); if (!$('#ml')) return;
       $('#mn').textContent = `${r.total} ${r.total === 1 ? 'account' : 'accounts'}${find ? ` matching “${find}”` : ''}`;
-      $('#ml').innerHTML = r.accounts.map(a => `<li><span><b>${esc(a.name || 'Parent account')}</b><small>Made ${when(a.made)}, last used ${when(a.lastUsed)}</small></span>${a.you ? '<small>You</small>' : `<span class="mb"><button class="btn alt" data-m="reset" data-id="${a.id}" data-n="${esc(a.name || 'Parent account')}">Forgot password</button><button class="btn alt" data-m="delete" data-id="${a.id}" data-n="${esc(a.name || 'Parent account')}">Delete</button></span>`}</li>`).join('');
+      $('#ml').innerHTML = r.accounts.map(a => `<li><span><b>${esc(a.name || 'Parent account')}</b><small>Made ${when(a.made)}, last used ${when(a.lastUsed)}${a.hasEmail ? `` : `. No email`}</small></span>${a.you ? '<small>You</small>' : `<span class="mb"><button class="btn alt" data-m="reset" data-id="${a.id}" data-n="${esc(a.name || 'Parent account')}">Forgot password</button><button class="btn alt" data-m="delete" data-id="${a.id}" data-n="${esc(a.name || 'Parent account')}">Delete</button></span>`}</li>`).join('');
       $('#mprev').hidden = !page; $('#mnext').hidden = (page + 1) * r.size >= r.total;
     } catch (e) { if ($('#mn')) $('#mn').textContent = e.message; }
   };

@@ -5,7 +5,7 @@ A touch typing game for ages 7 and up: 25 stages, five bosses, 15 arcade games, 
 ## Safe for children
 
 - Nobody needs an account. Without one, progress is saved only in the player's browser.
-- An account is a made-up username, picked from a fixed list, and a password. We never ask for a name, age, birthday or email.
+- An account is a username, an email (a parent's for under 13) and a password. We never ask for a real name, age or birthday, and players can't see each other.
 - No ads, tracking, chat, purchases or files from other websites. `site/_headers` makes the browser enforce this.
 
 Keep it that way when you change the game, and update `site/privacy.html` if anything here changes.
@@ -20,14 +20,14 @@ Netlify serves the `site` folder (see `netlify.toml`).
 
 ## Accounts
 
-Netlify Functions in `netlify/functions/`, with a Netlify Database (`netlify/database/migrations/`). Players sign up with a made-up username and a password. The site sends no email, so a one-time recovery code, shown at sign-up, is the way back in after a forgotten password.
+Netlify Functions in `netlify/functions/`, with a Netlify Database (`netlify/database/migrations/`). Players sign up with a username, an email and a password, and log in with either the username or the email. They can type their own username or take a suggestion; `netlify/functions/lib/names.mjs` decides what's allowed. Up to five accounts can share an email, for a family.
 
-Accounts for parents, with an email and a 6-digit code at each log in, are built but closed to new sign-ups. To open them, set both of these in Netlify, under Project configuration > Environment variables, and deploy again:
+The site sends no email yet, so addresses are taken as typed, and a one-time recovery code, shown at sign-up, is the way back in after a forgotten password. Checking new addresses with a 6-digit code, and getting a username or password back by email, are built but off. To turn them on, set both of these in Netlify, under Project configuration > Environment variables, and deploy again:
 
 - `RESEND_API_KEY`: a key from [Resend](https://resend.com) with sending access only
 - `EMAIL_FROM`: the sender, on a domain verified in Resend, such as `KeyBlitz <codes@example.com>`
 
-Update `site/privacy.html` first.
+Update `site/privacy.html` first. `accounts.email_checked_at` is empty for addresses that were never checked.
 
 Never put the key in this repository. To try accounts on your own computer (codes are printed, not emailed; add `NO_EMAIL=1` in front for the way it runs now):
 

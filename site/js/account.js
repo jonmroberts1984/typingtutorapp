@@ -1,6 +1,5 @@
-// Accounts: optional. Players sign up with a made-up username and a password, and their progress follows them. No email is asked for.
-// An account can also belong to a parent, found by email, with several players in it. New ones open only while codes can be emailed.
-let acct = { on: false, codes: false, email: null, name: null }; // codes: whether an email account also needs a code to log in
+// Accounts: optional. Players sign up with a username, an email and a password, and log in with either name or email. Their progress follows them.
+let acct = { on: false, codes: false, email: null, name: null }; // codes: whether the site can send email. Then a new address is checked with a code, and a forgotten password goes by email
 const me = () => acct.name || acct.email;
 const GONE = LS + ':gone', LINK = LS + ':linked', SHELF = LS + ':guest'; // players removed while logged in, whose progress is on this computer, and guests put away while someone is logged in
 async function call(path, body) {
@@ -62,26 +61,25 @@ function arrive(r, fresh) {
 
 // ---- the forms
 const FORMS = {
-  signup: ['Sign up', 'Free. No email or birthday needed.', ['names', 'newpass', 'show'], 'Sign up'],
+  signup: ['Sign up', 'Free. You can log in with your email or your username.', ['name', 'email', 'newpass', 'show'], 'Sign up'],
   login: ['Log in', '', ['user', 'password', 'show'], 'Log in'],
-  parent: ['Make a parent account', 'For a parent or guardian. We’ll email you a 6-digit code to check the address.', ['email', 'newpass', 'adult'], 'Continue'],
-  forgot: ['Forgot password', 'We’ll email you a code, then you can choose a new password.', ['email'], 'Send code'],
+  forgot: ['Forgot username or password', 'We’ll email you your username and a code for choosing a new password.', ['user'], 'Send email'],
   recover: ['Forgot password', 'Use the recovery code you saved when you signed up.', ['user', 'recovery', 'newpass', 'show'], 'Save and log in'],
   newcode: ['New recovery code', 'The old recovery code will stop working.', ['password'], 'Make a new code'],
-  code: ['Check your email', '', ['code'], 'Log in'],
-  reset: ['Choose a new password', '', ['code', 'newpass'], 'Save and log in'],
+  email: ['Your email', 'Then you can log in with your email or your username.', ['email', 'password'], 'Save'],
+  code: ['Check your email', '', ['code'], 'Continue'],
+  reset: ['Choose a new password', '', ['code', 'user', 'newpass', 'show'], 'Save and log in'],
   drop: ['Delete account', 'This deletes the account and the progress saved in it. The progress on this computer stays here. It can’t be undone.', ['password'], 'Delete account']
 };
 const FIELD = {
-  names: '<fieldset class="names"><legend>Pick a username</legend><div id="nms"><p>Finding free names…</p></div><button type="button" id="more">Show more names</button></fieldset>',
-  user: '<label for="au">Username<input id="au" name="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="200" required></label>',
+  name: '<div class="fld"><label for="an">Username<input id="an" name="name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required><small>Pick your own, or take a suggestion. Don’t use your real name.</small></label><button type="button" id="more">Suggest one</button></div>',
+  user: '<label for="au">Email or username<input id="au" name="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="200" required></label>',
   show: '<label class="tick"><input id="shw" type="checkbox"><span>Show password</span></label>',
-  email: '<label for="ae">Parent’s email<input id="ae" name="email" type="email" autocomplete="username" maxlength="200" required></label>',
+  email: '<label for="ae">Email<input id="ae" name="email" type="email" autocomplete="email" maxlength="200" required><small>If you’re under 13, ask a parent and use their email.</small></label>',
   password: '<label for="ap">Password<input id="ap" name="password" type="password" autocomplete="current-password" maxlength="200" required></label>',
-  newpass: '<label for="ap">New password<input id="ap" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required><small>At least 8 characters. Don’t use your real name, or a password from another website.</small></label>',
+  newpass: '<label for="ap">New password<input id="ap" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required><small>At least 8 characters. Don’t use a password from another website.</small></label>',
   recovery: '<label for="ar">Recovery code<input id="ar" name="recovery" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label>',
-  code: '<label for="ac">6-digit code<input id="ac" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required></label>',
-  adult: '<label class="tick"><input name="adult" type="checkbox" required><span>I’m the parent or guardian of the children who’ll play, I’m 18 or over, and I agree to their game progress being saved in my account as the <a href="privacy.html" target="_blank" rel="noopener">privacy page</a> describes.</span></label>'
+  code: '<label for="ac">6-digit code<input id="ac" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required></label>'
 };
 function shutAcct() { modal.hidden = true; modal.innerHTML = ''; inert(false); show(view); if (me() && !S.set.ready) welcome(); }
 // logged in: bring the players over, then back to the game
@@ -97,37 +95,38 @@ const showCode = r => new Promise(ok => {
 });
 const inert = on => { $('#bar').inert = main.inert = on; };
 function acctBox(kind, ctx = {}) {
-  const [title, lead0, fields, go] = FORMS[kind], lead = typeof lead0 === 'function' ? lead0() : lead0, code = kind === 'code' || kind === 'reset'; inert(true);
-  modal.innerHTML = `<div class="box acct" id="acct" role="dialog" aria-modal="true" aria-labelledby="ah"><h2 id="ah">${title}</h2><p>${code ? `${kind === 'reset' ? 'If there’s an account for' : 'We sent a code to'} <b>${esc(ctx.email)}</b>${kind === 'reset' ? ', we sent it a code' : ''}. It works for 10 minutes. Look in the junk folder too.` : lead}</p>
-  <form id="af">${fields.map(f => FIELD[f]).join('')}<p id="aerr" class="bad" role="alert"></p><button class="btn">${go}</button></form>
-  <div class="links">${kind === 'login' ? `<button data-a="signup">Sign up instead</button><button data-a="recover">Forgot password</button>${acct.codes ? '<button data-a="forgot">Parent forgot password</button>' : ''}` : kind === 'signup' || kind === 'recover' ? `<button data-a="login">${kind === 'signup' ? 'I already have an account' : 'Back to log in'}</button>${kind === 'signup' && acct.codes ? '<button data-a="parent">Parent sign-up</button>' : ''}` : code ? '<button data-a="again">Send a new code</button>' : ''}<button data-a="">Cancel</button></div></div>`;
-  modal.hidden = false; const f = $('#af'), err = $('#aerr'), btn = $('.btn', f); if (ctx.email && f.email) f.email.value = ctx.email; if (ctx.user && f.user) f.user.value = ctx.user;
+  const [title, lead, fields, go] = FORMS[kind], code = kind === 'code' || kind === 'reset'; inert(true);
+  modal.innerHTML = `<div class="box acct" id="acct" role="dialog" aria-modal="true" aria-labelledby="ah"><h2 id="ah">${title}</h2><p>${code ? `${kind === 'reset' ? 'If there’s an account with an email for' : 'We sent a code to'} <b>${esc(ctx.email)}</b>${kind === 'reset' ? ', we sent a code there' : ''}. It works for 10 minutes. Look in the junk folder too.` : lead}</p>
+  <form id="af">${fields.map(f => kind === 'signup' ? FIELD[f].replace('New password', 'Password') : FIELD[f]).join('')}<p id="aerr" class="bad" role="alert"></p><button class="btn">${go}</button></form>
+  <div class="links">${kind === 'login' ? `<button data-a="signup">Sign up instead</button><button data-a="${acct.codes ? 'forgot' : 'recover'}">Forgot password</button>` : ['signup', 'recover', 'forgot'].includes(kind) ? `<button data-a="login">${kind === 'signup' ? 'I already have an account' : 'Back to log in'}</button>${kind === 'forgot' ? '<button data-a="recover">I have a recovery code</button>' : ''}` : code ? '<button data-a="again">Send a new code</button>' : ''}<button data-a="">Cancel</button></div></div>`;
+  modal.hidden = false; const f = $('#af'), err = $('#aerr'), btn = $('.btn', f); if (ctx.email && f.email) f.email.value = ctx.email; if (ctx.user && f.user) f.user.value = ctx.user; if (kind === 'email' && acct.email) f.email.value = acct.email;
   if (f.password) f.password.oninput = () => { err.textContent = ''; }; if ($('#shw')) $('#shw').onchange = e => { f.password.type = e.target.checked ? 'text' : 'password'; };
-  const offer = async mine => { try { const { names } = await call('names'), l = [...new Set([...(mine ? [mine] : []), ...names])].slice(0, 4); if ($('#nms')) $('#nms').innerHTML = l.map((n, i) => `<label><input type="radio" name="name" value="${esc(n)}"${i ? '' : ' checked'}><span>${esc(n)}</span></label>`).join(''); } catch (e) { if ($('#nms')) $('#nms').innerHTML = `<p>${esc(e.message)}</p>`; } };
-  if (kind === 'signup') { offer(S.set.ready && !read(LINK) ? S.set.name : ''); $('#more').onclick = () => offer(); }
+  const offer = async () => { try { const { names } = await call('names'); if (document.contains(f)) f.name.value = names.find(n => n !== f.name.value) || newName(); } catch (e) { f.name.value = newName(); } err.textContent = ''; };
+  if (kind === 'signup') { if (S.set.ready && !read(LINK)) f.name.value = S.set.name; $('#more').onclick = () => { offer(); f.name.focus(); }; }
   ([...f.elements].find(x => x.tagName === 'INPUT' && x.type !== 'checkbox' && !x.value) || btn).focus();
   const busy = async work => { if (btn.disabled) return; btn.disabled = true; err.textContent = ''; try { await work(); } catch (e) { if (document.contains(err)) err.textContent = e.message; } if (document.contains(btn)) btn.disabled = false; };
   $('.links', modal).onclick = e => {
     const a = e.target.dataset.a; if (a == null) return; if (a === '') return shutAcct();
-    if (a === 'again') return busy(async () => { const r = await call(ctx.from === 'parent' ? 'signup' : ctx.from, ctx.sent); ctx.ticket = r.ticket; err.textContent = 'A new code is on its way. The old one no longer works.'; });
-    acctBox(a, { email: f.email?.value || '', user: f.user?.value || '' });
+    if (a === 'again') return busy(async () => { const r = await call(ctx.from, ctx.sent); ctx.ticket = r.ticket; err.textContent = 'A new code is on its way. The old one no longer works.'; });
+    acctBox(a, { email: f.email?.value || '', user: f.user?.value || f.email?.value || '' });
   };
   $('#acct').onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); shutAcct(); } };
   f.onsubmit = e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(f)), email = (v.email || '').trim();
     busy(async () => {
       if (kind === 'drop') { await call('delete', { password: v.password }); acct.email = acct.name = null; write(LINK, 0); write(GONE, []); unshelve(); shutAcct(); return toast(badge('key', 0, 1), 'Account deleted', 'Your progress is still on this computer'); }
-      if (code) { const r = await call('code', { ticket: ctx.ticket, code: v.code, password: v.password }); return loggedIn(r, btn, ctx.from === 'parent'); }
+      if (code) { const r = await call('code', { ticket: ctx.ticket, code: v.code, password: v.password, user: v.user }); if (ctx.from === 'email') return emailSet(r); return loggedIn(r, btn, ctx.from === 'signup'); }
       if (kind === 'newcode') { await showCode(await call('newcode', { password: v.password })); return shutAcct(); }
-      if (kind === 'signup' && !v.name) { err.textContent = 'Pick a username first.'; return offer(); }
-      const sent = kind === 'signup' ? { name: v.name, password: v.password } : { email, user: v.user, password: v.password, adult: !!v.adult, recovery: v.recovery };
-      let r; try { r = await call(kind === 'parent' ? 'signup' : kind, sent); } catch (e) { if (e.status === 409 && kind === 'signup') offer(); throw e; }
+      if (kind === 'email') { const r = await call('email', { email, password: v.password }); return r.ticket ? acctBox('code', { email, ticket: r.ticket, from: 'email', sent: { email, password: v.password } }) : emailSet(r); }
+      const sent = kind === 'signup' ? { name: v.name, email, password: v.password } : { user: v.user, password: v.password, recovery: v.recovery };
+      const r = await call(kind, sent);
       if (!r.ticket) return loggedIn(r, btn, kind === 'signup');
       acctBox(kind === 'forgot' ? 'reset' : 'code', { email: email || (v.user || '').trim(), ticket: r.ticket, from: kind, sent });
     });
   };
 }
-const acctPanel = () => !acct.on ? '' : `<section class="sub panel" id="acctp">${me() ? `<h3>Your account</h3><p>Logged in as <b>${esc(me())}</b>. ${acct.name ? 'Your progress is saved to your account, so you can log in on any computer.' : 'Every player here is saved in this account.'} <span id="syncnote" role="status">${note}</span></p><p class="btns"><button class="btn alt" data-acct="out">Log out</button><button class="btn alt" data-acct="all">Log out everywhere</button>${acct.email && acct.codes ? '' : '<button class="btn alt" data-acct="newcode">New recovery code</button>'}<button class="btn alt" data-acct="data">Download what’s stored</button><button class="btn alt" data-acct="drop">Delete account</button></p>` : '<h3>Save your progress</h3><p>Sign up free to play on any computer. You pick a made-up username and a password. No email or birthday needed.</p><p class="btns"><button class="btn" data-acct="signup">Sign up</button><button class="btn alt" data-acct="login">Log in</button></p>'}</section>`;
+const emailSet = r => { acct.email = r.email; shutAcct(); toast(badge('key', 0, 1), 'Email saved', 'You can log in with it from now on'); };
+const acctPanel = () => !acct.on ? '' : `<section class="sub panel" id="acctp">${me() ? `<h3>Your account</h3><p>Logged in as <b>${esc(me())}</b>. ${acct.email ? `Your email is ${esc(acct.email)}.` : 'Add an email so you can log in with that too.'} Your progress is saved to your account, so you can log in on any computer. <span id="syncnote" role="status">${note}</span></p><p class="btns"><button class="btn alt" data-acct="out">Log out</button><button class="btn alt" data-acct="all">Log out everywhere</button><button class="btn alt" data-acct="email">${acct.email ? 'Change email' : 'Add an email'}</button>${acct.email && acct.codes ? '' : '<button class="btn alt" data-acct="newcode">New recovery code</button>'}<button class="btn alt" data-acct="data">Download what’s stored</button><button class="btn alt" data-acct="drop">Delete account</button></p>` : '<h3>Save your progress</h3><p>Sign up free to play on any computer. All it takes is a username, an email and a password.</p><p class="btns"><button class="btn" data-acct="signup">Sign up</button><button class="btn alt" data-acct="login">Log in</button></p>'}</section>`;
 async function acctAct(a, b, wipe) {
   if (a === 'data') {
     try { const u = URL.createObjectURL(new Blob([JSON.stringify(await call('data'), null, 2)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = 'keyblitz-account.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); b.textContent = 'Downloaded'; } catch (e) { b.textContent = 'Couldn’t download. Try again'; }
