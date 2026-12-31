@@ -334,6 +334,20 @@ body:not(.w-lands) .meter i{background:#2a3f55}
 .msearch{display:flex!important;gap:10px;max-width:460px}.msearch input{flex:1}.mlist{list-style:none;margin:0;padding:0;width:100%;display:grid;gap:8px}.mlist li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;text-align:left;background:#ffffff14;border-radius:8px;padding:10px 14px}.mlist li>span:first-child{display:grid}.mb{display:flex;flex-wrap:wrap;gap:8px}.mb .btn{font-size:15px;padding:8px 14px;min-height:44px}
 .acct .fld{width:100%}.acct .fld label{display:block;width:100%;max-width:none}.acct #more{min-height:44px;background:none;color:var(--sky);text-decoration:underline}
 
+/* fixes from looking at every page on a computer, a phone and a tablet */
+.cards .off .hero-pic,.cards .off>svg.hero-pic{filter:brightness(0) invert(.52) opacity(.75)}
+.games .lk{grid-column:1/-1;margin:14px 0 -4px}.games .lk:first-child{margin-top:0}.ladder{margin-bottom:8px}
+#acctp{margin:0 0 30px}
+.foot a{display:inline-flex;align-items:center;min-height:44px}.txt,.about p a{padding:6px 0;line-height:1.7}
+@media(min-width:761px) and (max-width:999px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}.tile{grid-column:span 2}.tile:nth-child(n+4){grid-column:span 3}}
+@media(max-width:760px){.tile:last-child:nth-child(odd){grid-column:1/-1}}
+@media(max-width:620px){.games{grid-template-columns:1fr 1fr;gap:10px}.game .gt{display:none}.game .body{padding:10px 12px 12px;height:auto}.game h3{font-size:18px}.game .btn{width:100%}.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#nav{justify-content:space-between;gap:0}#nav button{padding:0 6px;font-size:15px;min-width:44px}#nav [data-v=about]{display:none}}
+@media(max-width:380px){#nav button{padding:0 4px;font-size:14px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){.games{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}}
+@media(min-width:761px) and (max-width:999px){.games{grid-template-columns:repeat(6,minmax(0,1fr))}.game{grid-column:span 2}.games .lk+.game+.game+.game+.game,.games .lk+.game+.game+.game+.game+.game{grid-column:span 3}}
+@media(max-width:620px){.games .lk+.game+.game+.game+.game+.game{grid-column:1/-1}}
+
 /* touch screens */
 button,.kb span,summary{touch-action:manipulation}
 .kb span{-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}.kb .held{background:#fff!important;color:#0b1a20!important}

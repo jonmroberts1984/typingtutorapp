@@ -69,7 +69,7 @@ const FORMS = {
   email: ['Your email', 'Then you can log in with your email or your username.', ['email', 'password'], 'Save'],
   code: ['Check your email', '', ['code'], 'Continue'],
   reset: ['Choose a new password', '', ['code', 'user', 'newpass', 'show'], 'Save and log in'],
-  drop: ['Delete account', 'This deletes the account and the progress saved in it. The progress on this computer stays here. It can’t be undone.', ['password'], 'Delete account']
+  drop: ['Delete account', 'This deletes the account and the progress saved in it. The progress saved on this device stays here. It can’t be undone.', ['password'], 'Delete account']
 };
 const FIELD = {
   name: '<div class="fld"><label for="an">Username<input id="an" name="name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required><small>Pick your own, or take a suggestion. Don’t use your real name.</small></label><button type="button" id="more">Suggest one</button></div>',
@@ -114,7 +114,7 @@ function acctBox(kind, ctx = {}) {
   f.onsubmit = e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(f)), email = (v.email || '').trim();
     busy(async () => {
-      if (kind === 'drop') { await call('delete', { password: v.password }); acct.email = acct.name = null; write(LINK, 0); write(GONE, []); unshelve(); shutAcct(); return toast(badge('key', 0, 1), 'Account deleted', 'Your progress is still on this computer'); }
+      if (kind === 'drop') { await call('delete', { password: v.password }); acct.email = acct.name = null; write(LINK, 0); write(GONE, []); unshelve(); shutAcct(); return toast(badge('key', 0, 1), 'Account deleted', 'Your progress is still on this device'); }
       if (code) { const r = await call('code', { ticket: ctx.ticket, code: v.code, password: v.password, user: v.user }); if (ctx.from === 'email') return emailSet(r); return loggedIn(r, btn, ctx.from === 'signup'); }
       if (kind === 'newcode') { await showCode(await call('newcode', { password: v.password })); return shutAcct(); }
       if (kind === 'email') { const r = await call('email', { email, password: v.password }); return r.ticket ? acctBox('code', { email, ticket: r.ticket, from: 'email', sent: { email, password: v.password } }) : emailSet(r); }
@@ -126,7 +126,7 @@ function acctBox(kind, ctx = {}) {
   };
 }
 const emailSet = r => { acct.email = r.email; shutAcct(); toast(badge('key', 0, 1), 'Email saved', 'You can log in with it from now on'); };
-const acctPanel = () => !acct.on ? '' : `<section class="sub panel" id="acctp">${me() ? `<h3>Your account</h3><p>Logged in as <b>${esc(me())}</b>. ${acct.email ? `Your email is ${esc(acct.email)}.` : 'Add an email so you can log in with that too.'} Your progress is saved to your account, so you can log in on any computer. <span id="syncnote" role="status">${note}</span></p><p class="btns"><button class="btn alt" data-acct="out">Log out</button><button class="btn alt" data-acct="all">Log out everywhere</button><button class="btn alt" data-acct="email">${acct.email ? 'Change email' : 'Add an email'}</button>${acct.email && acct.codes ? '' : '<button class="btn alt" data-acct="newcode">New recovery code</button>'}<button class="btn alt" data-acct="data">Download what’s stored</button><button class="btn alt" data-acct="drop">Delete account</button></p>` : '<h3>Save your progress</h3><p>Sign up free to play on any computer. All it takes is a username, an email and a password.</p><p class="btns"><button class="btn" data-acct="signup">Sign up</button><button class="btn alt" data-acct="login">Log in</button></p>'}</section>`;
+const acctPanel = () => !acct.on ? '' : `<section class="sub panel" id="acctp">${me() ? `<h3>Your account</h3><p>Logged in as <b>${esc(me())}</b>. ${acct.email ? `Your email is ${esc(acct.email)}.` : 'Add an email so you can log in with that too.'} Your progress is saved to your account, so you can log in on any device. <span id="syncnote" role="status">${note}</span></p><p class="btns"><button class="btn alt" data-acct="out">Log out</button><button class="btn alt" data-acct="all">Log out everywhere</button><button class="btn alt" data-acct="email">${acct.email ? 'Change email' : 'Add an email'}</button>${acct.email && acct.codes ? '' : '<button class="btn alt" data-acct="newcode">New recovery code</button>'}<button class="btn alt" data-acct="data">Download what’s stored</button><button class="btn alt" data-acct="drop">Delete account</button></p>` : '<h3>Save your progress</h3><p>Sign up free to play on any device. All it takes is a username, an email and a password.</p><p class="btns"><button class="btn" data-acct="signup">Sign up</button><button class="btn alt" data-acct="login">Log in</button></p>'}</section>`;
 async function acctAct(a, b, wipe) {
   if (a === 'data') {
     try { const u = URL.createObjectURL(new Blob([JSON.stringify(await call('data'), null, 2)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = 'keyblitz-account.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); b.textContent = 'Downloaded'; } catch (e) { b.textContent = 'Couldn’t download. Try again'; }
