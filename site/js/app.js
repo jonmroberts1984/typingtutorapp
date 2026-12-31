@@ -38,7 +38,7 @@ const V = {
   profile() {
     const crew = players.map(id => { const s = peek(id), on = id === cur; return `<div class="pl"><button data-player="${id}" aria-pressed="${on}">${hero(s.set.hero)}<b>${esc(s.set.name || 'New player')}</b><small>${on ? 'Playing now' : s.xp ? 'Level ' + Math.floor((1 + Math.sqrt(1 + 4 * s.xp / 60)) / 2) : 'New player'}</small></button>${on ? '' : `<button class="rm" data-gone="${id}">Remove</button>`}</div>`; }).join('');
     const l = level(), hits = keysHit(S), miss = Object.values(S.keys).reduce((a, k) => a + k[1], 0), mins = Math.round(Object.values(S.days).reduce((a, b) => a + b, 0) / 60), num = n => n.toLocaleString();
-    const got = AWARDS.filter(a => S.aw[a.id]).sort((a, b) => S.aw[b.id] - S.aw[a.id]).slice(0, 4), bosses = STAGES.filter(s => s.boss && S.st[s.id]).length;
+    const got = AWARDS.filter(a => S.aw[a.id]).sort((a, b) => S.aw[b.id] - S.aw[a.id]).slice(0, 8), bosses = STAGES.filter(s => s.boss && S.st[s.id]).length;
     const stats = [['Turbo Ball', [['Matches', S.matches], ['Wins', S.wins], ['Win rate', S.matches ? Math.round(S.wins / S.matches * 100) + '%' : '–'], ['Goals', S.goals], ['Super shots', S.supers]]],
       ['Campaign', [['Stages cleared', doneN(S) + ' / 25'], ['Bosses beaten', bosses + ' / 5'], ['Stars', stars(S) + ' / 75'], ['Characters', [...LEGENDS, ...STARTERS, ...STAGES.map(s => s.hero).filter(Boolean)].filter(owned).length + ' / ' + (LEGENDS.length + 23)], ['Slimes zapped', S.slimes]]],
       ['Typing', [['Correct keys', hits], ['Accuracy', hits ? Math.floor(hits / (hits + miss) * 100) + '%' : '–'], ['Top speed', best(S, 'speed') + ' wpm'], ['Best streak', S.combo + ' keys'], ['Time played', mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + mins % 60 + ' min']]]];

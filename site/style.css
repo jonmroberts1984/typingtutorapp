@@ -329,7 +329,7 @@ body:not(.w-lands) .meter i{background:#2a3f55}
 .cards .off .hero-pic,.cards .off>svg.hero-pic{filter:brightness(0) invert(.52) opacity(.75)}
 .games .lk{grid-column:1/-1;margin:14px 0 -4px}.games .lk:first-child{margin-top:0}.ladder{margin-bottom:8px}
 #acctp{margin:0 0 30px}
-.foot a{display:inline-flex;align-items:center;min-height:44px}.txt,.about p a{padding:6px 0;line-height:1.7}
+.foot a{display:inline-flex;align-items:center;min-height:44px}.txt{padding:6px 0;line-height:1.7}
 @media(min-width:761px) and (max-width:999px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}.tile{grid-column:span 2}.tile:nth-child(n+4){grid-column:span 3}}
 @media(max-width:760px){.tile:last-child:nth-child(odd){grid-column:1/-1}}
 @media(max-width:620px){.games{grid-template-columns:1fr 1fr;gap:10px}.game .gt{display:none}.game .body{padding:10px 12px 12px;height:auto}.game h3{font-size:18px}.game .btn{width:100%}.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -369,6 +369,14 @@ body:not(.w-lands) .meter i{background:#2a3f55}
 
 /* big screens: use the room */
 @media(min-width:1240px){.tile .pic{zoom:1.2}.set{display:grid;grid-template-columns:1fr 1fr;gap:4px 56px}.set>h3{grid-column:1/-1}.camp b,.two b{font-size:28px}.foes{flex:1.6 1 600px;max-width:900px}.crowd1 div{max-width:200px}.crowd1 div:nth-child(3){max-width:280px}.dgoals{gap:14px}.week i{width:36px;height:36px}.plot{height:210px}}
+@media(min-width:1000px){.lead,.about .lead{max-width:none}}
+@media(min-width:1240px){.what{display:grid;grid-template-columns:1fr 1fr;gap:12px 56px;align-items:start}.what h3{grid-column:1/-1;margin:0}.what p+p{margin:0}.what p{max-width:none}.what .btn{justify-self:start}
+.trk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 28px;align-items:center}.trk h3,.trk p{margin:0}
+.ladder .lv3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.page .cards{grid-template-columns:repeat(8,minmax(0,1fr))}.page .lead+.cards{grid-template-columns:repeat(7,minmax(0,1fr))}.page .cards svg{width:min(100%,120px)}.paints .cards{grid-template-columns:repeat(6,minmax(0,1fr))!important}.paints .cards svg{width:min(100%,150px)!important;height:100px!important}
+.bans{grid-template-columns:repeat(7,minmax(0,1fr))}.set:not(:has(>div:nth-of-type(2))){grid-template-columns:1fr}.plate .meter{max-width:none}}
+@media(max-width:1239px){.sub:not(.paints)>.cards>:nth-child(n+5){display:none}}
+@media(min-width:1240px){.adfigs{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 /* touch screens */
 button,.kb span,summary{touch-action:manipulation}
